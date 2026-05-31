@@ -152,16 +152,30 @@ export function PickerRollInput({
           <button
             className={picker.sharp ? 'on' : ''}
             aria-pressed={picker.sharp}
-            onClick={() => patch({ sharp: !picker.sharp, flat: false })}
+            onClick={() =>
+              patch({ sharp: !picker.sharp, flat: false, natural: false })
+            }
           >
             ♯
           </button>
           <button
             className={picker.flat ? 'on' : ''}
             aria-pressed={picker.flat}
-            onClick={() => patch({ flat: !picker.flat, sharp: false })}
+            onClick={() =>
+              patch({ flat: !picker.flat, sharp: false, natural: false })
+            }
           >
             ♭
+          </button>
+          <button
+            className={picker.natural ? 'on' : ''}
+            aria-pressed={picker.natural}
+            title="ナチュラル（調号を無視して本位）"
+            onClick={() =>
+              patch({ natural: !picker.natural, sharp: false, flat: false })
+            }
+          >
+            ♮
           </button>
         </div>
 

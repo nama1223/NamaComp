@@ -7,6 +7,7 @@ import { usePlayback } from './state/usePlayback'
 import { ensureMusicFont, type MusicFontName } from './render/fonts'
 import {
   makeNote,
+  makePitch,
   voiceUsedWhole,
   addPart,
   removePart,
@@ -24,12 +25,13 @@ import {
   setMeasureTempo,
   tempoTimeline,
   timeTimeline,
+  keyTimeline,
 } from './model/score'
 import type { NoteElement, Score } from './types/score'
 import type { ClickTarget } from './render/VexRenderer'
 import { normalizeSelection } from './types/editor'
 import type { InstrumentPreset } from './model/instruments'
-import { midiToPitch, pitchToMidi } from './model/pitch'
+import { midiToPitch, pitchToMidi, keyAlterForStep } from './model/pitch'
 import {
   durationToWholeFraction,
   measureCapacityWhole,
@@ -79,6 +81,39 @@ export default function App() {
     }
   }, [settings.musicFont])
 
+  // Effective key signature at the cursor measure (follows mid-piece changes).
+  const effKeyFifths = useMemo(
+    () =>
+      keyTimeline(score.score)[input.cursor.measureIndex] ??
+      score.score.keyFifths,
+    [score.score, input.cursor.measureIndex],
+  )
+
+  // Alteration for the picker's current note: an explicit ♯/♭/♮ wins, otherwise
+  // the pitch follows the key signature (so "ファ" in ト長調 enters F♯, and the
+  // ♮ button is needed to force a natural).
+  function currentAlter(): number {
+    const p = input.picker
+    if (p.natural) return 0
+    if (p.sharp) return 1
+    if (p.flat) return -1
+    return keyAlterForStep(effKeyFifths, p.step)
+  }
+
+  // Key-aware preview note (supersedes the key-blind one from useInputState).
+  const previewNote = useMemo<NoteElement>(
+    () => ({
+      id: 'preview',
+      kind: 'note',
+      pitches: [
+        makePitch(input.picker.step, input.picker.octave, currentAlter()),
+      ],
+      duration: input.buildDuration(),
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [input.picker, effKeyFifths, input.buildDuration],
+  )
+
   // Does dropping the previewed note into the cursor's voice overflow the bar?
   const previewOverflow = useMemo(() => {
     const part = score.score.parts[input.cursor.partIndex]
@@ -90,10 +125,10 @@ export default function App() {
       timeTimeline(score.score)[input.cursor.measureIndex] ?? score.score.time
     return wouldOverflow(
       used,
-      durationToWholeFraction(input.previewNote.duration),
+      durationToWholeFraction(previewNote.duration),
       time,
     )
-  }, [score.score, input.cursor, input.previewNote])
+  }, [score.score, input.cursor, previewNote])
 
   // Keep the cursor inside the current score's bounds. Undo/redo and measure
   // deletion edit the score without touching the cursor, which could otherwise
@@ -209,6 +244,35 @@ export default function App() {
     input.setCursor((c) => ({ ...c, elementIndex: target }))
   }
 
+  // Backspace: delete the note immediately *before* the caret and step the
+  // caret back (at a measure start, reaches back into the previous measure).
+  function backspace() {
+    const cur = input.cursor
+    const part = score.score.parts[cur.partIndex]
+    if (!part) return
+    if (cur.elementIndex > 0) {
+      const target = cur.elementIndex - 1
+      score.removeAt({ ...cur, elementIndex: target })
+      input.setCursor((c) => ({ ...c, elementIndex: target }))
+    } else if (cur.measureIndex > 0) {
+      const pm = cur.measureIndex - 1
+      const len = part.measures[pm]?.voices[cur.voiceIndex]?.length ?? 0
+      if (len > 0) {
+        score.removeAt({
+          partIndex: cur.partIndex,
+          measureIndex: pm,
+          voiceIndex: cur.voiceIndex,
+          elementIndex: len - 1,
+        })
+      }
+      input.setCursor((c) => ({
+        ...c,
+        measureIndex: pm,
+        elementIndex: Math.max(0, len - 1),
+      }))
+    }
+  }
+
   // Insert an element at the cursor. When the measure becomes full, advance the
   // cursor to the next measure (auto-appending one if we're at the end).
   function commitElement(element: NoteElement) {
@@ -239,7 +303,12 @@ export default function App() {
   }
 
   function commitNote() {
-    commitElement(input.buildNote())
+    commitElement(
+      makeNote(
+        [makePitch(input.picker.step, input.picker.octave, currentAlter())],
+        input.buildDuration(),
+      ),
+    )
   }
   function commitRest() {
     commitElement(input.buildRest())
@@ -841,12 +910,10 @@ export default function App() {
         {playback.isPlaying ? '■' : '▶'}
       </button>
       <button
-        className={`tb-action ${input.mode === 'eraser' ? 'on' : ''}`}
-        aria-label="消しゴム"
-        title="消しゴム: 音符をタップで削除"
-        onClick={() =>
-          input.setMode((m) => (m === 'eraser' ? 'normal' : 'eraser'))
-        }
+        className="tb-action"
+        aria-label="ひとつ前を削除"
+        title="ひとつ前の音符を削除（バックスペース）"
+        onClick={backspace}
       >
         ⌫
       </button>
@@ -922,7 +989,7 @@ export default function App() {
         dark={settings.theme === 'dark'}
         onZoomY={(z) => update({ zoomY: z })}
         cursor={input.cursor}
-        preview={input.method === 'picker' ? input.previewNote : null}
+        preview={input.method === 'picker' ? previewNote : null}
         previewOverflow={previewOverflow}
         onCellClick={handleCellClick}
         selectMode={input.mode === 'select'}

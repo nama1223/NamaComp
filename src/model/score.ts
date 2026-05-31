@@ -424,6 +424,23 @@ export function tempoTimeline(score: Score): number[] {
   return out
 }
 
+/** Effective key signature (fifths) at each measure index, following overrides. */
+export function keyTimeline(score: Score): number[] {
+  const count = Math.max(0, ...score.parts.map((p) => p.measures.length))
+  const longest = score.parts.reduce(
+    (a, p) => (p.measures.length >= a.measures.length ? p : a),
+    score.parts[0],
+  )
+  const out: number[] = []
+  let cur = score.keyFifths
+  for (let i = 0; i < count; i++) {
+    const k = longest?.measures[i]?.keyFifths
+    if (k !== undefined) cur = k
+    out.push(cur)
+  }
+  return out
+}
+
 /** Effective time signature at each measure index (mid-piece changes persist
  *  forward; a change measure stores the override, later measures inherit it). */
 export function timeTimeline(score: Score): TimeSignature[] {

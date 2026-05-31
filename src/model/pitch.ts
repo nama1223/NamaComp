@@ -42,3 +42,15 @@ export function midiToPitch(midi: number): Pitch {
 export function midiToFreq(midi: number): number {
   return 440 * Math.pow(2, (midi - 69) / 12)
 }
+
+// Order in which sharps / flats are added to a key signature.
+const SHARP_ORDER: Step[] = ['F', 'C', 'G', 'D', 'A', 'E', 'B']
+const FLAT_ORDER: Step[] = ['B', 'E', 'A', 'D', 'G', 'C', 'F']
+
+/** The alteration a key signature imposes on a given letter (e.g. F in G major
+ *  (+1 fifth) → +1 sharp). 0 when the letter isn't altered by the key. */
+export function keyAlterForStep(fifths: number, step: Step): number {
+  if (fifths > 0) return SHARP_ORDER.slice(0, Math.min(7, fifths)).includes(step) ? 1 : 0
+  if (fifths < 0) return FLAT_ORDER.slice(0, Math.min(7, -fifths)).includes(step) ? -1 : 0
+  return 0
+}

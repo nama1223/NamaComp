@@ -15,6 +15,9 @@ export interface PickerState {
   dots: number
   sharp: boolean
   flat: boolean
+  /** Force a natural (♮); when all of sharp/flat/natural are false the pitch
+   *  follows the current key signature. */
+  natural: boolean
   /** Tuplet "actual" count: 0 = none, 3 = triplet, 5 = quintuplet, ... */
   tuplet: number
 }
@@ -26,6 +29,7 @@ const INITIAL_PICKER: PickerState = {
   dots: 0,
   sharp: false,
   flat: false,
+  natural: false,
   tuplet: 0,
 }
 

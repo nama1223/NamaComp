@@ -722,11 +722,11 @@ button {
   padding: 0 3px;
 }
 .pk-ctrl.pk-acc button {
-  width: 25px;
+  width: 22px;
   height: 26px;
   border: 1px solid var(--border);
   background: var(--panel);
-  font-size: 15px;
+  font-size: 14px;
 }
 .pk-ctrl.pk-acc button.on {
   background: var(--accent-soft);
