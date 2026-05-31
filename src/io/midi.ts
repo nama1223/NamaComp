@@ -46,7 +46,7 @@ function chunk(id: string, data: number[]): number[] {
 }
 
 /** A rough General MIDI program guess from the part's name. */
-function gmProgram(part: Part): number {
+export function gmProgram(part: Part): number {
   const n = (part.fullName || part.name || '').toLowerCase()
   if (n.includes('trumpet') || n.includes('trp')) return 56
   if (n.includes('trombone') || n.includes('trb')) return 57

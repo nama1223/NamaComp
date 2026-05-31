@@ -3,9 +3,10 @@
 // measure-aligned so multiple parts stay in sync even when a measure isn't
 // completely filled with notes.
 
-import type { Score } from '../types/score'
+import type { Part, Score } from '../types/score'
 import { durationToWholeFraction, measureCapacityWhole } from '../model/duration'
 import { midiToFreq, pitchToMidi } from '../model/pitch'
+import { gmProgram } from '../io/midi'
 
 export interface PlayEvent {
   /** Seconds from playback start. */
@@ -13,8 +14,32 @@ export interface PlayEvent {
   /** Seconds the note sounds. */
   dur: number
   freq: number
+  /** Sounding MIDI note number (for soundfont playback). */
+  midi: number
   /** 0..1 loudness (from dynamics). */
   vel: number
+  /** Soundfont instrument name for this note's part. */
+  inst: string
+}
+
+// General-MIDI program (from io/midi) → soundfont-player instrument name, so
+// live playback uses the same instrument choice as MIDI export.
+const GM_SF_NAME: Record<number, string> = {
+  0: 'acoustic_grand_piano',
+  32: 'acoustic_bass',
+  40: 'violin',
+  42: 'cello',
+  56: 'trumpet',
+  57: 'trombone',
+  58: 'tuba',
+  60: 'french_horn',
+  65: 'alto_sax',
+  68: 'oboe',
+  71: 'clarinet',
+  73: 'flute',
+}
+function soundfontName(part: Part): string {
+  return GM_SF_NAME[gmProgram(part)] ?? 'acoustic_grand_piano'
 }
 
 // Dynamic marking → relative loudness (0..1).
@@ -65,6 +90,7 @@ export function scoreToEvents(score: Score): { events: PlayEvent[]; total: numbe
 
   for (const part of score.parts) {
     let vel = DYN_VEL.mf // current dynamic for this part
+    const inst = soundfontName(part)
     part.measures.forEach((measure, mi) => {
       const sec = spw[mi] ?? 240 / score.tempo
       const base = startSec[mi] ?? 0
@@ -78,7 +104,14 @@ export function scoreToEvents(score: Score): { events: PlayEvent[]; total: numbe
           if (el.kind === 'note') {
             for (const pitch of el.pitches) {
               const midi = pitchToMidi(pitch) + part.transpose
-              events.push({ time: local, dur: durSec, freq: midiToFreq(midi), vel })
+              events.push({
+                time: local,
+                dur: durSec,
+                freq: midiToFreq(midi),
+                midi,
+                vel,
+                inst,
+              })
             }
           }
           local += durSec
@@ -153,15 +186,72 @@ export class Player {
 
     const ctx = new AudioContext()
     this.ctx = ctx
+    // Until scheduling actually starts, report 0 elapsed (so the playhead
+    // doesn't jump while soundfont samples load).
+    this.startAt = Infinity
     const master = ctx.createGain()
-    master.gain.value = 0.8
+    master.gain.value = 0.85
     master.connect(ctx.destination)
     this.master = master
 
-    const start = ctx.currentTime + 0.06
+    void this.scheduleWith(ctx, master, events, total)
+  }
+
+  /** Try to play with real GM instrument samples (soundfont); fall back to the
+   *  built-in oscillator synth if the samples can't be loaded (e.g. offline). */
+  private async scheduleWith(
+    ctx: AudioContext,
+    master: GainNode,
+    events: PlayEvent[],
+    total: number,
+  ): Promise<void> {
+    type SfPlayer = {
+      play: (
+        note: number,
+        when?: number,
+        options?: { gain?: number; duration?: number },
+      ) => unknown
+    }
+    let insts: Record<string, SfPlayer | null> | null = null
+    const names = [...new Set(events.map((e) => e.inst))]
+    try {
+      const mod = (await import('soundfont-player')) as unknown as {
+        instrument?: (ac: AudioContext, name: string, opts?: unknown) => Promise<SfPlayer>
+        default?: { instrument: (ac: AudioContext, name: string, opts?: unknown) => Promise<SfPlayer> }
+      }
+      const sf = mod.instrument ? mod : mod.default
+      const makeInst = sf?.instrument
+      if (makeInst) {
+        const loaded = await Promise.all(
+          names.map((n) =>
+            makeInst(ctx, n, { destination: master })
+              .then((i) => [n, i] as const)
+              .catch(() => [n, null] as const),
+          ),
+        )
+        insts = Object.fromEntries(loaded)
+        if (Object.values(insts).every((v) => v === null)) insts = null
+      }
+    } catch {
+      insts = null // package or network unavailable → oscillator fallback
+    }
+
+    // The user may have stopped playback while samples were loading.
+    if (this.ctx !== ctx) return
+
+    const start = ctx.currentTime + 0.12
     this.startAt = start
     for (const ev of events) {
-      scheduleNote(ctx, master, ev, start)
+      const inst = insts?.[ev.inst]
+      if (inst) {
+        try {
+          inst.play(ev.midi, start + ev.time, { gain: ev.vel, duration: ev.dur })
+        } catch {
+          scheduleNote(ctx, master, ev, start)
+        }
+      } else {
+        scheduleNote(ctx, master, ev, start)
+      }
     }
 
     this.endTimer = setTimeout(
@@ -169,7 +259,7 @@ export class Player {
         this.stop()
         this.onEnded?.()
       },
-      (total + 0.4) * 1000,
+      (total + 0.5) * 1000,
     )
   }
 
