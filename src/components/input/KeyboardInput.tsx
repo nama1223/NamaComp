@@ -10,6 +10,10 @@ interface KeyboardInputProps {
   onCommitMidi: (midi: number) => void
   onCommitDelete: () => void
   overflow: boolean
+  /** Current part's transposition (semitones, sounding = written + this). The
+   *  preview tone plays the sounding pitch so transposing instruments are
+   *  audibly correct; the committed (written) pitch is unaffected. */
+  partTranspose: number
 }
 
 const WHITE: { step: Step; semi: number; sol: string }[] = [
@@ -48,6 +52,7 @@ export function KeyboardInput({
   onCommitMidi,
   onCommitDelete,
   overflow,
+  partTranspose,
 }: KeyboardInputProps) {
   // Octave is shared with the picker so switching input methods keeps your
   // position; transpose is a local "capo" that only shifts what gets committed.
@@ -55,9 +60,11 @@ export function KeyboardInput({
   const [transpose, setTranspose] = useState(0)
 
   function tap(semi: number) {
-    const midi = (octave + 1) * 12 + semi + transpose
-    playTone(midiToFreq(midi))
-    onCommitMidi(midi)
+    const written = (octave + 1) * 12 + semi + transpose
+    // Preview the *sounding* pitch (so a B♭ instrument's written ド sounds as
+    // concert B♭), but store/commit the written pitch unchanged.
+    playTone(midiToFreq(written + partTranspose))
+    onCommitMidi(written)
   }
 
   const tSign = transpose > 0 ? '+' : ''

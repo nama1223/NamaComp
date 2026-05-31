@@ -1038,6 +1038,9 @@ export default function App() {
         onCommitMidi={commitMidi}
         onCommitDelete={commitDelete}
         overflow={previewOverflow}
+        partTranspose={
+          score.score.parts[input.cursor.partIndex]?.transpose ?? 0
+        }
       />
       </>
       )}

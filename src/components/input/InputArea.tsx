@@ -13,6 +13,8 @@ interface InputAreaProps {
   onCommitMidi: (midi: number) => void
   onCommitDelete: () => void
   overflow: boolean
+  /** Transposition of the cursor's part (for the keyboard preview tone). */
+  partTranspose: number
 }
 
 // A slim method toggle sits on the left edge (always visible, costs no extra
@@ -54,6 +56,7 @@ export function InputArea(props: InputAreaProps) {
             onCommitMidi={props.onCommitMidi}
             onCommitDelete={props.onCommitDelete}
             overflow={props.overflow}
+            partTranspose={props.partTranspose}
           />
         )}
       </div>

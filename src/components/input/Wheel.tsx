@@ -50,8 +50,11 @@ export function Wheel<T>({
       strip.style.transform = `translateY(${BASE}px)`
       return
     }
+    // Slide so the strip follows the gesture (the item the wheel rotates toward
+    // is the one that lands in the centre): index↑ enters from above (slides
+    // down), index↓ enters from below (slides up).
     strip.style.transition = 'none'
-    strip.style.transform = `translateY(${BASE + delta * ITEM_H}px)`
+    strip.style.transform = `translateY(${BASE - delta * ITEM_H}px)`
     void strip.offsetHeight // force reflow
     strip.style.transition = 'transform 0.16s ease-out'
     strip.style.transform = `translateY(${BASE}px)`
@@ -87,7 +90,9 @@ export function Wheel<T>({
       const dy = startY - e.touches[0].clientY
       const t = thresholdRef.current
       if (Math.abs(dy) >= t) {
-        stepRef.current(dy > 0 ? 1 : -1)
+        // Direct manipulation: swipe up drags the strip up, bringing the item
+        // below into the centre (= step down in the list), and vice-versa.
+        stepRef.current(dy > 0 ? -1 : 1)
         startY = e.touches[0].clientY
       }
     }
