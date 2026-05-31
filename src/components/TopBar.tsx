@@ -17,6 +17,7 @@ interface TopBarProps {
   onExportMp3: () => void
   audioBusy: boolean
   onImportXML: () => void
+  onImportMIDI: () => void
   onOpenManager: () => void
 }
 
@@ -37,6 +38,7 @@ export function TopBar({
   onExportMp3,
   audioBusy,
   onImportXML,
+  onImportMIDI,
   onOpenManager,
 }: TopBarProps) {
   const [menuOpen, setMenuOpen] = useState(false)
@@ -155,6 +157,14 @@ export function TopBar({
                   }}
                 >
                   MusicXML
+                </button>
+                <button
+                  onClick={() => {
+                    onImportMIDI()
+                    closeMenu()
+                  }}
+                >
+                  MIDI
                 </button>
               </>
             )}

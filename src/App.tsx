@@ -46,6 +46,7 @@ import {
 } from './model/duration'
 import { exportMusicXML, importMusicXML } from './io/musicxml'
 import { exportMIDI } from './io/midi'
+import { importMIDI } from './io/midiImport'
 import { exportPDF } from './io/pdf'
 import { renderScore } from './audio/render'
 import { encodeWav, encodeMp3 } from './audio/encode'
@@ -71,6 +72,7 @@ export default function App() {
   const input = useInputState(settings.inputMethod)
   const playback = usePlayback()
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const midiInputRef = useRef<HTMLInputElement>(null)
   const [showManager, setShowManager] = useState(false)
   const [showPreview, setShowPreview] = useState(false)
   // Zen mode hides all chrome so only the staff shows (more room to read).
@@ -732,6 +734,26 @@ export default function App() {
       })
   }
 
+  function importMidiFile(file: File) {
+    file
+      .arrayBuffer()
+      .then((buf) => {
+        const imported = importMIDI(new Uint8Array(buf))
+        imported.fileName = file.name.replace(/\.midi?$/i, '') || 'imported'
+        score.setScore(imported)
+        input.setCursor({
+          partIndex: 0,
+          measureIndex: 0,
+          voiceIndex: 0,
+          elementIndex: 0,
+        })
+      })
+      .catch((err: unknown) => {
+        const msg = err instanceof Error ? err.message : String(err)
+        alert(`MIDIの読み込みに失敗しました: ${msg}`)
+      })
+  }
+
   const drawers: DrawerDef[] = [
     {
       id: 'symbols',
@@ -911,6 +933,17 @@ export default function App() {
           e.target.value = ''
         }}
       />
+      <input
+        ref={midiInputRef}
+        type="file"
+        accept=".mid,.midi,audio/midi"
+        style={{ display: 'none' }}
+        onChange={(e) => {
+          const file = e.target.files?.[0]
+          if (file) importMidiFile(file)
+          e.target.value = ''
+        }}
+      />
       {!zen && (
         <TopBar
           fileName={score.score.fileName}
@@ -937,6 +970,7 @@ export default function App() {
           onExportMp3={() => exportAudio('mp3')}
           audioBusy={rendering}
           onImportXML={() => fileInputRef.current?.click()}
+          onImportMIDI={() => midiInputRef.current?.click()}
           onOpenManager={() => setShowManager(true)}
         />
       )}
