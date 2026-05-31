@@ -23,6 +23,11 @@ import type {
 import type { Cursor, NormSelection } from '../types/editor'
 import { inNormSelection } from '../types/editor'
 import { makeRest } from '../model/score'
+import {
+  durationToWholeFraction,
+  measureCapacityWhole,
+} from '../model/duration'
+import type { NoteValue } from '../types/score'
 import { buildStaveNote, type NoteStyle } from './vexMap'
 
 // Logical layout constants (pre-zoom). Zoom is applied via context.scale().
@@ -392,6 +397,7 @@ export function VexRenderer({
             selection: selection ?? null,
             fg,
             keyName: keyName(eKey),
+            guide: true,
           })
 
           // Cell-level hitbox (fallback / append target).
@@ -620,6 +626,9 @@ export interface DrawMeasureArgs {
   fg: string
   /** Effective key signature name (e.g. 'G', 'Bb') for accidental calc. */
   keyName: string
+  /** Show faint "remaining beats" ghost rests (on-screen editing). Off for
+   *  print/PDF, which keeps the classic whole-rest for empty measures. */
+  guide?: boolean
 }
 
 interface ElementHit {
@@ -672,6 +681,22 @@ function buildVoiceTuplets(
   return tuplets
 }
 
+// Decompose a leftover duration (whole-note fraction) into rest note-values,
+// using rests no larger than one beat so the guide reads as "remaining beats".
+function ghostRestValues(remaining: number, beatType: number): NoteValue[] {
+  const VALUES: NoteValue[] = [1, 2, 4, 8, 16, 32, 64]
+  const usable = VALUES.filter((v) => v >= beatType) // each rest ≤ one beat
+  const out: NoteValue[] = []
+  let rem = remaining
+  for (const v of usable) {
+    while (rem >= 1 / v - 1e-6 && out.length < 64) {
+      out.push(v)
+      rem -= 1 / v
+    }
+  }
+  return out
+}
+
 export function drawMeasure(args: DrawMeasureArgs): ElementHit[] {
   const {
     ctx,
@@ -687,6 +712,7 @@ export function drawMeasure(args: DrawMeasureArgs): ElementHit[] {
     selection,
     fg,
     keyName: keySigName,
+    guide = false,
   } = args
 
   const selHere =
@@ -702,6 +728,9 @@ export function drawMeasure(args: DrawMeasureArgs): ElementHit[] {
   const voiceColors = [fg, VOICE_COLOR[1], VOICE_COLOR[2], VOICE_COLOR[3]]
   const fgDim = fg === COLOR_NORMAL ? VOICE_COLOR_DIM[0] : 'rgba(232,234,238,0.4)'
   const voiceDims = [fgDim, VOICE_COLOR_DIM[1], VOICE_COLOR_DIM[2], VOICE_COLOR_DIM[3]]
+  // Faint colour for the "remaining beats" ghost rests.
+  const ghostColor =
+    fg === COLOR_NORMAL ? 'rgba(22,24,29,0.20)' : 'rgba(232,234,238,0.26)'
 
   const vexVoices: Voice[] = []
   const allTuplets: Tuplet[] = []
@@ -745,13 +774,38 @@ export function drawMeasure(args: DrawMeasureArgs): ElementHit[] {
       previewNote = buildStaveNote(preview, clef, style)
       const at = Math.max(0, Math.min(cursor.elementIndex, realNotes.length))
       voiceNotes = [...realNotes.slice(0, at), previewNote, ...realNotes.slice(at)]
-    } else if (elements.length === 0) {
-      // Empty voice: only voice 0 of a fully-empty measure shows a whole rest.
-      if (vi === 0 && allEmpty) {
-        voiceNotes = [buildStaveNote(makeRest({ value: 1, dots: 0 }), clef)]
-      } else {
-        return
+    }
+
+    // Skip empty voices, except voice 0 of a fully-empty measure. Avoids
+    // clutter on unused voices.
+    const isEmptyVoice = realNotes.length === 0 && !previewNote
+    if (isEmptyVoice && !(vi === 0 && allEmpty)) return
+
+    if (guide) {
+      // Fill the unfilled remainder with faint "ghost" rests so notes sit at
+      // their true beat positions (a lone ♩ in 4/4 stays at beat 1 instead of
+      // stretching to half-bar) and the empty beats are visible. Display-only:
+      // not in `realNotes`/`built`, so no hitboxes / tuplets / ties / model.
+      const usedReal = elements.reduce(
+        (s, el) => s + durationToWholeFraction(el.duration),
+        0,
+      )
+      const previewAdd =
+        showHere && preview ? durationToWholeFraction(preview.duration) : 0
+      const remaining = measureCapacityWhole(time) - usedReal - previewAdd
+      if (remaining > 1e-6) {
+        const ghostStyle: NoteStyle = {
+          fillStyle: ghostColor,
+          strokeStyle: ghostColor,
+        }
+        const ghosts = ghostRestValues(remaining, time.beatType).map((v) =>
+          buildStaveNote(makeRest({ value: v, dots: 0 }), clef, ghostStyle),
+        )
+        voiceNotes = [...voiceNotes, ...ghosts]
       }
+    } else if (isEmptyVoice) {
+      // Print/no-guide: classic single whole rest for an empty measure.
+      voiceNotes = [buildStaveNote(makeRest({ value: 1, dots: 0 }), clef)]
     }
 
     if (voiceNotes.length === 0) return

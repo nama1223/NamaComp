@@ -31,7 +31,13 @@ import type { NoteElement, Score } from './types/score'
 import type { ClickTarget } from './render/VexRenderer'
 import { normalizeSelection } from './types/editor'
 import type { InstrumentPreset } from './model/instruments'
-import { midiToPitch, pitchToMidi, keyAlterForStep } from './model/pitch'
+import {
+  midiToPitch,
+  pitchToMidi,
+  midiToFreq,
+  keyAlterForStep,
+} from './model/pitch'
+import { playTone } from './audio/preview'
 import {
   durationToWholeFraction,
   measureCapacityWhole,
@@ -303,12 +309,16 @@ export default function App() {
   }
 
   function commitNote() {
-    commitElement(
-      makeNote(
-        [makePitch(input.picker.step, input.picker.octave, currentAlter())],
-        input.buildDuration(),
-      ),
+    const pitch = makePitch(
+      input.picker.step,
+      input.picker.octave,
+      currentAlter(),
     )
+    // Audible feedback at the sounding pitch (matches the keyboard preview).
+    const partTranspose =
+      score.score.parts[input.cursor.partIndex]?.transpose ?? 0
+    playTone(midiToFreq(pitchToMidi(pitch) + partTranspose))
+    commitElement(makeNote([pitch], input.buildDuration()))
   }
   function commitRest() {
     commitElement(input.buildRest())
