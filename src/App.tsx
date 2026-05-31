@@ -236,23 +236,9 @@ export default function App() {
 
   // Delete the note at the cursor (or the last note if the cursor sits at the
   // append position) within the active voice. Used by the 削除 buttons.
+  // Backspace-style: removes the note immediately *before* the caret and steps
+  // the caret back (at a measure start, reaches into the previous measure).
   function commitDelete() {
-    const measure =
-      score.score.parts[input.cursor.partIndex]?.measures[
-        input.cursor.measureIndex
-      ]
-    const voice = measure?.voices[input.cursor.voiceIndex]
-    if (!voice || voice.length === 0) return
-    const last = voice.length - 1
-    const target =
-      input.cursor.elementIndex <= last ? input.cursor.elementIndex : last
-    score.removeAt({ ...input.cursor, elementIndex: target })
-    input.setCursor((c) => ({ ...c, elementIndex: target }))
-  }
-
-  // Backspace: delete the note immediately *before* the caret and step the
-  // caret back (at a measure start, reaches back into the previous measure).
-  function backspace() {
     const cur = input.cursor
     const part = score.score.parts[cur.partIndex]
     if (!part) return
@@ -651,44 +637,10 @@ export default function App() {
     ...score.score.parts.map((p) => p.measures.length),
   )
 
-  // ── Voices (per current measure) ──────────────────────────────────────────
   const cursorMeasure =
     score.score.parts[input.cursor.partIndex]?.measures[
       input.cursor.measureIndex
     ]
-  const cursorVoiceCount = cursorMeasure ? cursorMeasure.voices.length : 1
-
-  function setActiveVoice(voiceIndex: number) {
-    const vi = Math.max(0, Math.min(voiceIndex, cursorVoiceCount - 1))
-    const voice = cursorMeasure?.voices[vi]
-    input.setCursor((c) => ({
-      ...c,
-      voiceIndex: vi,
-      elementIndex: voice ? voice.length : 0,
-    }))
-  }
-  function addVoice() {
-    score.addVoiceAt(input.cursor.partIndex, input.cursor.measureIndex)
-    // Move to the newly added (last) voice.
-    input.setCursor((c) => ({
-      ...c,
-      voiceIndex: cursorVoiceCount, // old count = new last index
-      elementIndex: 0,
-    }))
-  }
-  function removeVoice() {
-    if (cursorVoiceCount <= 1) return
-    score.removeVoiceAt(
-      input.cursor.partIndex,
-      input.cursor.measureIndex,
-      input.cursor.voiceIndex,
-    )
-    input.setCursor((c) => ({
-      ...c,
-      voiceIndex: Math.max(0, Math.min(c.voiceIndex, cursorVoiceCount - 2)),
-      elementIndex: 0,
-    }))
-  }
 
   function insertMeasure() {
     score.insertMeasure(input.cursor.measureIndex)
@@ -808,11 +760,6 @@ export default function App() {
           onAppendMany={(n) => score.addMeasures(n)}
           onInsertAfter={insertMeasure}
           onDelete={deleteMeasure}
-          voiceCount={cursorVoiceCount}
-          activeVoice={input.cursor.voiceIndex}
-          onSetVoice={setActiveVoice}
-          onAddVoice={addVoice}
-          onRemoveVoice={removeVoice}
         />
       ),
     },
@@ -908,11 +855,11 @@ export default function App() {
     },
   ]
 
-  // Frequent actions live in the bottom toolbar (reachable, not a far corner).
-  const toolbarActions = (
-    <>
+  // Play / undo / redo float over the staff (top-right) so they cost no row.
+  const floatActions = (
+    <div className="float-actions">
       <button
-        className={`tb-action play ${playback.isPlaying ? 'on' : ''}`}
+        className={`fa-btn play ${playback.isPlaying ? 'on' : ''}`}
         aria-label={playback.isPlaying ? '停止' : '再生'}
         title={playback.isPlaying ? '停止' : '再生'}
         onClick={() => playback.toggle(score.score)}
@@ -920,15 +867,7 @@ export default function App() {
         {playback.isPlaying ? '■' : '▶'}
       </button>
       <button
-        className="tb-action"
-        aria-label="ひとつ前を削除"
-        title="ひとつ前の音符を削除（バックスペース）"
-        onClick={backspace}
-      >
-        ⌫
-      </button>
-      <button
-        className="tb-action"
+        className="fa-btn"
         aria-label="元に戻す"
         title="元に戻す"
         disabled={!score.canUndo}
@@ -937,7 +876,7 @@ export default function App() {
         ↩
       </button>
       <button
-        className="tb-action"
+        className="fa-btn"
         aria-label="やり直し"
         title="やり直し"
         disabled={!score.canRedo}
@@ -945,7 +884,7 @@ export default function App() {
       >
         ↪
       </button>
-    </>
+    </div>
   )
 
   return (
@@ -1008,11 +947,13 @@ export default function App() {
         selection={normSelection}
         playMeasure={playback.playMeasure}
         fontToken={activeFont}
-      />
+      >
+        {!zen && floatActions}
+      </StaffArea>
 
       {!zen && (
       <>
-      <DrawerRail drawers={drawers} actions={toolbarActions} />
+      <DrawerRail drawers={drawers} />
 
       <CursorBar
         measureIndex={input.cursor.measureIndex}
@@ -1024,8 +965,6 @@ export default function App() {
         elementCount={
           cursorMeasure?.voices[input.cursor.voiceIndex]?.length ?? 0
         }
-        voiceIndex={input.cursor.voiceIndex}
-        voiceCount={cursorVoiceCount}
         onStep={moveStep}
         onMeasure={moveMeasure}
         canEdit={

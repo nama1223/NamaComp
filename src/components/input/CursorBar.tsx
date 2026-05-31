@@ -5,8 +5,6 @@ interface CursorBarProps {
   measureCount: number
   elementIndex: number
   elementCount: number
-  voiceIndex: number
-  voiceCount: number
   /** Move the insert cursor by ±1 element (wraps across measures). */
   onStep: (delta: number) => void
   /** Jump the cursor to the previous/next measure. */
@@ -94,8 +92,6 @@ export function CursorBar({
   measureCount,
   elementIndex,
   elementCount,
-  voiceIndex,
-  voiceCount,
   onStep,
   onMeasure,
   canEdit,
@@ -124,9 +120,6 @@ export function CursorBar({
           <b>{measureIndex + 1}</b>
           <span className="cbar-sep">/{measureCount}</span>
           <span className="cbar-unit">小節</span>
-          {voiceCount > 1 && (
-            <span className="cbar-voice">声部{voiceIndex + 1}</span>
-          )}
           <span className="cbar-el">
             {Math.min(elementIndex, elementCount)}/{elementCount}
           </span>

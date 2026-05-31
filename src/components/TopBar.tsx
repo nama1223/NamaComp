@@ -40,8 +40,14 @@ export function TopBar({
   onOpenManager,
 }: TopBarProps) {
   const [menuOpen, setMenuOpen] = useState(false)
+  const [menuView, setMenuView] = useState<'main' | 'import' | 'export'>('main')
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(fileName)
+
+  function closeMenu() {
+    setMenuOpen(false)
+    setMenuView('main')
+  }
 
   function commitRename() {
     const name = draft.trim() || fileName
@@ -91,89 +97,117 @@ export function TopBar({
 
       {menuOpen && (
         <>
-          <div className="menu-backdrop" onClick={() => setMenuOpen(false)} />
+          <div className="menu-backdrop" onClick={closeMenu} />
           <nav className="menu">
-            <button
-              onClick={() => {
-                onNewScore()
-                setMenuOpen(false)
-              }}
-            >
-              新規スコア
-            </button>
-            <button
-              onClick={() => {
-                onOpenManager()
-                setMenuOpen(false)
-              }}
-            >
-              楽譜マネージャー（編成）
-            </button>
-            <button
-              onClick={() => {
-                onImportXML()
-                setMenuOpen(false)
-              }}
-            >
-              MusicXML読み込み
-            </button>
-            <button
-              onClick={() => {
-                onExportXML()
-                setMenuOpen(false)
-              }}
-            >
-              MusicXML書き出し
-            </button>
-            <button
-              onClick={() => {
-                onExportMIDI()
-                setMenuOpen(false)
-              }}
-            >
-              MIDI書き出し
-            </button>
-            <button
-              onClick={() => {
-                onExportPDF()
-                setMenuOpen(false)
-              }}
-            >
-              PDF書き出し
-            </button>
-            <button
-              disabled={audioBusy}
-              onClick={() => {
-                onExportWav()
-                setMenuOpen(false)
-              }}
-            >
-              WAV書き出し{audioBusy ? '…' : ''}
-            </button>
-            <button
-              disabled={audioBusy}
-              onClick={() => {
-                onExportMp3()
-                setMenuOpen(false)
-              }}
-            >
-              mp3書き出し{audioBusy ? '…' : ''}
-            </button>
-            <button onClick={onToggleTheme}>
-              テーマ: {theme === 'light' ? 'ライト' : 'ダーク'}
-            </button>
-            <div className="menu-group">
-              <span className="menu-label">音符フォント</span>
-              {FONTS.map((f) => (
+            {menuView === 'main' && (
+              <>
                 <button
-                  key={f}
-                  className={f === musicFont ? 'active' : ''}
-                  onClick={() => onSetFont(f)}
+                  onClick={() => {
+                    onNewScore()
+                    closeMenu()
+                  }}
                 >
-                  {f}
+                  新規スコア
                 </button>
-              ))}
-            </div>
+                <button
+                  onClick={() => {
+                    onOpenManager()
+                    closeMenu()
+                  }}
+                >
+                  楽譜マネージャー（編成）
+                </button>
+                <button className="menu-sub" onClick={() => setMenuView('import')}>
+                  <span>読み込み</span>
+                  <span className="menu-chevron">▸</span>
+                </button>
+                <button className="menu-sub" onClick={() => setMenuView('export')}>
+                  <span>書き出し</span>
+                  <span className="menu-chevron">▸</span>
+                </button>
+                <button onClick={onToggleTheme}>
+                  テーマ: {theme === 'light' ? 'ライト' : 'ダーク'}
+                </button>
+                <div className="menu-group">
+                  <span className="menu-label">音符フォント</span>
+                  {FONTS.map((f) => (
+                    <button
+                      key={f}
+                      className={f === musicFont ? 'active' : ''}
+                      onClick={() => onSetFont(f)}
+                    >
+                      {f}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+
+            {menuView === 'import' && (
+              <>
+                <button className="menu-back" onClick={() => setMenuView('main')}>
+                  ◀ 読み込み
+                </button>
+                <button
+                  onClick={() => {
+                    onImportXML()
+                    closeMenu()
+                  }}
+                >
+                  MusicXML
+                </button>
+              </>
+            )}
+
+            {menuView === 'export' && (
+              <>
+                <button className="menu-back" onClick={() => setMenuView('main')}>
+                  ◀ 書き出し
+                </button>
+                <button
+                  onClick={() => {
+                    onExportXML()
+                    closeMenu()
+                  }}
+                >
+                  MusicXML
+                </button>
+                <button
+                  onClick={() => {
+                    onExportMIDI()
+                    closeMenu()
+                  }}
+                >
+                  MIDI
+                </button>
+                <button
+                  onClick={() => {
+                    onExportPDF()
+                    closeMenu()
+                  }}
+                >
+                  PDF
+                </button>
+                <button
+                  disabled={audioBusy}
+                  onClick={() => {
+                    onExportWav()
+                    closeMenu()
+                  }}
+                >
+                  WAV{audioBusy ? '…' : ''}
+                </button>
+                <button
+                  disabled={audioBusy}
+                  onClick={() => {
+                    onExportMp3()
+                    closeMenu()
+                  }}
+                >
+                  mp3{audioBusy ? '…' : ''}
+                </button>
+              </>
+            )}
           </nav>
         </>
       )}

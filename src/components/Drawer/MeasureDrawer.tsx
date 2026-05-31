@@ -6,11 +6,6 @@ interface MeasureDrawerProps {
   onAppendMany: (n: number) => void
   onInsertAfter: () => void
   onDelete: () => void
-  voiceCount: number
-  activeVoice: number
-  onSetVoice: (voiceIndex: number) => void
-  onAddVoice: () => void
-  onRemoveVoice: () => void
 }
 
 const MIN_N = 1
@@ -23,11 +18,6 @@ export function MeasureDrawer({
   onAppendMany,
   onInsertAfter,
   onDelete,
-  voiceCount,
-  activeVoice,
-  onSetVoice,
-  onAddVoice,
-  onRemoveVoice,
 }: MeasureDrawerProps) {
   const [count, setCount] = useState(4)
   const countRef = useRef(count)
@@ -96,37 +86,6 @@ export function MeasureDrawer({
             onClick={onDelete}
           >
             この小節を削除
-          </button>
-        </div>
-      </div>
-
-      <div className="sym-group">
-        <span className="sym-label">声部（この小節）</span>
-        <div className="sym-row">
-          <button
-            disabled={activeVoice <= 0}
-            onClick={() => onSetVoice(activeVoice - 1)}
-          >
-            ◀
-          </button>
-          <span className="sym-value">
-            第{activeVoice + 1} / {voiceCount}声部
-          </span>
-          <button
-            disabled={activeVoice >= voiceCount - 1}
-            onClick={() => onSetVoice(activeVoice + 1)}
-          >
-            ▶
-          </button>
-          <button disabled={voiceCount >= 4} onClick={onAddVoice}>
-            ＋追加
-          </button>
-          <button
-            className="danger"
-            disabled={voiceCount <= 1}
-            onClick={onRemoveVoice}
-          >
-            －削除
           </button>
         </div>
       </div>

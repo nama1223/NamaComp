@@ -89,6 +89,42 @@ button {
   opacity: 1;
 }
 
+/* Play / undo / redo floating over the staff (top-right), costing no row. */
+.float-actions {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 19;
+  display: flex;
+  gap: 4px;
+}
+.fa-btn {
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--panel);
+  opacity: 0.78;
+  font-size: 15px;
+  line-height: 1;
+  box-shadow: var(--shadow);
+}
+.fa-btn:hover {
+  opacity: 1;
+}
+.fa-btn:disabled {
+  opacity: 0.3;
+}
+.fa-btn.play {
+  color: var(--accent);
+  font-weight: 700;
+}
+.fa-btn.play.on {
+  background: var(--danger);
+  color: #fff;
+  border-color: var(--danger);
+}
+
 /* --- Top bar -------------------------------------------------------------- */
 
 .topbar {
@@ -298,7 +334,7 @@ button {
   flex: 1 1 auto;
 }
 .tb-drawers {
-  justify-content: flex-end; /* actions left, drawers right when on one row */
+  justify-content: center; /* drawer toggles centred (actions float over staff) */
 }
 .tb-action {
   flex: 0 0 auto;
@@ -609,7 +645,7 @@ button {
 .input-area {
   display: flex;
   align-items: stretch;
-  height: clamp(150px, 24vh, 188px);
+  height: clamp(166px, 26vh, 202px);
   background: var(--panel);
   border-top: 1px solid var(--border);
   z-index: 25;
@@ -658,7 +694,7 @@ button {
   gap: 8px 10px;
   width: 100%;
   height: 100%;
-  padding: 8px;
+  padding: 8px 8px 12px;
   overflow: auto;
 }
 .picker-roll.overflow {

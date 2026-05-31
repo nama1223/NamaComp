@@ -7,7 +7,7 @@ import type { Clef, Score, TimeSignature } from '../types/score'
 import { tempoTimeline } from '../model/score'
 import { drawMeasure } from './VexRenderer'
 
-const LABEL_W = 46
+const LABEL_W = 10
 const LEFT_PAD = 8
 const TOP_PAD = 16
 const STAVE_H = 92

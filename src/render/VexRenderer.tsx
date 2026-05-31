@@ -31,7 +31,9 @@ import type { NoteValue } from '../types/score'
 import { buildStaveNote, type NoteStyle } from './vexMap'
 
 // Logical layout constants (pre-zoom). Zoom is applied via context.scale().
-const LABEL_W = 46
+// Part names sit *above* the staff, so the staff itself needs only a small
+// left gutter (the staff starts further left = more room for measures).
+const LABEL_W = 8
 const LEFT_PAD = 6
 const TOP_PAD = 10
 const STAVE_H = 86 // vertical advance per part inside a system
@@ -804,8 +806,16 @@ export function drawMeasure(args: DrawMeasureArgs): ElementHit[] {
         voiceNotes = [...voiceNotes, ...ghosts]
       }
     } else if (isEmptyVoice) {
-      // Print/no-guide: classic single whole rest for an empty measure.
-      voiceNotes = [buildStaveNote(makeRest({ value: 1, dots: 0 }), clef)]
+      // Print/no-guide: classic single whole rest, centred in the measure.
+      const wr = buildStaveNote(makeRest({ value: 1, dots: 0 }), clef)
+      try {
+        ;(wr as unknown as { setCenterAlignment: (b: boolean) => void }).setCenterAlignment(
+          true,
+        )
+      } catch {
+        /* older VexFlow: leave default position */
+      }
+      voiceNotes = [wr]
     }
 
     if (voiceNotes.length === 0) return
