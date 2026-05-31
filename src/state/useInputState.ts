@@ -53,7 +53,8 @@ export function useInputState(initialMethod: InputMethod) {
   const [cursor, setCursor] = useState<Cursor>(INITIAL_CURSOR)
   const [mode, setMode] = useState<EditMode>('normal')
   const [selection, setSelection] = useState<Selection | null>(null)
-  const [clipboard, setClipboard] = useState<NoteElement[] | null>(null)
+  // Clipboard keeps source measure boundaries (one array per copied measure).
+  const [clipboard, setClipboard] = useState<NoteElement[][] | null>(null)
 
   const patchPicker = useCallback((patch: Partial<PickerState>) => {
     setPicker((prev) => ({ ...prev, ...patch }))

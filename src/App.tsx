@@ -16,9 +16,9 @@ import {
   setMeasureKey,
   setMeasureTime,
   cloneElements,
-  collectRange,
+  collectRangeGrouped,
   deleteRange,
-  insertElements,
+  insertGroups,
   updateElement,
   toggleArticulation,
   transposeScore,
@@ -447,7 +447,7 @@ export default function App() {
   }
   function copySelection() {
     if (!normSelection) return
-    const els = collectRange(
+    const groups = collectRangeGrouped(
       score.score,
       normSelection.partIndex,
       normSelection.voiceIndex,
@@ -456,12 +456,14 @@ export default function App() {
       normSelection.endMeasure,
       normSelection.endEl,
     )
-    if (els.length > 0) input.setClipboard(cloneElements(els))
+    if (groups.some((g) => g.length > 0)) {
+      input.setClipboard(groups.map((g) => cloneElements(g)))
+    }
   }
   function cutSelection() {
     if (!normSelection) return
     const n = normSelection
-    const els = collectRange(
+    const groups = collectRangeGrouped(
       score.score,
       n.partIndex,
       n.voiceIndex,
@@ -470,8 +472,8 @@ export default function App() {
       n.endMeasure,
       n.endEl,
     )
-    if (els.length === 0) return
-    input.setClipboard(cloneElements(els))
+    if (!groups.some((g) => g.length > 0)) return
+    input.setClipboard(groups.map((g) => cloneElements(g)))
     score.mutate((s) =>
       deleteRange(
         s,
@@ -495,18 +497,27 @@ export default function App() {
     const clip = input.clipboard
     if (!clip || clip.length === 0) return
     const cur = input.cursor
-    const els = cloneElements(clip)
+    // Clone again so repeated pastes don't share element ids.
+    const groups = clip.map((g) => cloneElements(g))
     score.mutate((s) =>
-      insertElements(
+      insertGroups(
         s,
         cur.partIndex,
-        cur.measureIndex,
         cur.voiceIndex,
+        cur.measureIndex,
         cur.elementIndex,
-        els,
+        groups,
       ),
     )
-    input.setCursor((c) => ({ ...c, elementIndex: c.elementIndex + els.length }))
+    // Land the cursor after the pasted content (end of the last pasted measure).
+    const lastIdx = groups.length - 1
+    const lastGroup = groups[lastIdx] ?? []
+    input.setCursor((c) => ({
+      ...c,
+      measureIndex: c.measureIndex + lastIdx,
+      elementIndex:
+        lastIdx === 0 ? c.elementIndex + lastGroup.length : lastGroup.length,
+    }))
   }
 
   // ── Expression marks (apply to selection, else cursor note) ───────────────

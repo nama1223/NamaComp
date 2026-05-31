@@ -254,6 +254,54 @@ export function insertElements(
   })
 }
 
+/** Like collectRange, but keeps the source measure boundaries: returns one
+ *  array per measure in [start..end] (so a multi-measure copy can be pasted
+ *  back across the same number of measures instead of cramming into one). */
+export function collectRangeGrouped(
+  score: Score,
+  partIndex: number,
+  voiceIndex: number,
+  startMeasure: number,
+  startEl: number,
+  endMeasure: number,
+  endEl: number,
+): NoteElement[][] {
+  const part = score.parts[partIndex]
+  if (!part) return []
+  const out: NoteElement[][] = []
+  for (let mi = startMeasure; mi <= endMeasure; mi++) {
+    const voice = part.measures[mi]?.voices[voiceIndex] ?? []
+    const from = mi === startMeasure ? startEl : 0
+    const to = mi === endMeasure ? endEl : voice.length - 1
+    const group: NoteElement[] = []
+    for (let i = from; i <= to && i < voice.length; i++) group.push(voice[i])
+    out.push(group)
+  }
+  return out
+}
+
+/** Paste measure-grouped elements: group k goes into measure (startMeasure+k),
+ *  appending empty measures as needed so nothing is crammed into one bar. The
+ *  first group inserts at startEl; later groups at the start of their measure. */
+export function insertGroups(
+  score: Score,
+  partIndex: number,
+  voiceIndex: number,
+  startMeasure: number,
+  startEl: number,
+  groups: NoteElement[][],
+): Score {
+  let s = score
+  for (let k = 0; k < groups.length; k++) {
+    const mi = startMeasure + k
+    while ((s.parts[partIndex]?.measures.length ?? 0) <= mi) s = appendMeasure(s)
+    if (groups[k].length > 0) {
+      s = insertElements(s, partIndex, mi, voiceIndex, k === 0 ? startEl : 0, groups[k])
+    }
+  }
+  return s
+}
+
 /** Transform a single element in place (immutably). No-op if out of range. */
 export function updateElement(
   score: Score,
