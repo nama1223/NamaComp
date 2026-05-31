@@ -115,6 +115,10 @@ Cursor { partIndex, measureIndex, voiceIndex, elementIndex }   // voiceIndex は
 - `io/`
   - `musicxml.ts` … MusicXML 3.1 入出力
   - `midi.ts` … SMF Format1 書出し。`gmProgram(part)` を export（player が流用）
+  - `midiImport.ts` … SMF 読み込み(基本版)。`importMIDI(bytes)→Score`。64分グリッド量子化・
+    track/channelごとに1声部・和音/重なり近似・休符は隙間から復元・最初のtempo/拍子/調号採用・
+    音高=記譜(transpose0)。**書出し↔読込の往復は素直なケースで一致(検証済)**。
+    限界: タイ越えの視覚タイ未描画/トリル等の細かい音価/多声部/楽器移調の復元は非対応。
   - `pdf.ts` … `exportPDF(score, fileName)`
   - `download.ts` … text/bytes ダウンロード
 - `components/`
