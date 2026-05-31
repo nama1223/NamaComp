@@ -89,11 +89,11 @@ button {
   opacity: 1;
 }
 
-/* Play / undo / redo floating over the staff (top-right), costing no row. */
+/* Play / undo / redo floating over the staff (bottom-right), costing no row. */
 .float-actions {
   position: absolute;
-  top: 6px;
-  right: 6px;
+  bottom: 10px;
+  right: 12px;
   z-index: 19;
   display: flex;
   gap: 4px;

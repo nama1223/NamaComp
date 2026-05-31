@@ -685,6 +685,9 @@ function buildVoiceTuplets(
 
 // Decompose a leftover duration (whole-note fraction) into rest note-values,
 // using rests no larger than one beat so the guide reads as "remaining beats".
+// The odd "makeup" rest is placed on the LEFT (next to the notes), i.e. values
+// run smallest→largest (e.g. 16th, 8th, ♩, ♩), so a partial beat is completed
+// right after the notes before the whole-beat rests.
 function ghostRestValues(remaining: number, beatType: number): NoteValue[] {
   const VALUES: NoteValue[] = [1, 2, 4, 8, 16, 32, 64]
   const usable = VALUES.filter((v) => v >= beatType) // each rest ≤ one beat
@@ -696,7 +699,7 @@ function ghostRestValues(remaining: number, beatType: number): NoteValue[] {
       rem -= 1 / v
     }
   }
-  return out
+  return out.reverse() // smallest first → makeup rest sits next to the notes
 }
 
 export function drawMeasure(args: DrawMeasureArgs): ElementHit[] {
