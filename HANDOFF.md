@@ -178,6 +178,10 @@ zen モード(`zen` state)= TopBar/ツールバー/CursorBar/InputArea を隠し
   **カーソル直前の音符を削除して1つ戻る**（小節頭なら前小節末尾へ）。
 - **カーソルのクランプ**: undo/redo/小節削除でカーソルが範囲外を指さないよう、
   App に `useEffect([score.score])` でクランプ済み（同一参照を返して無限ループ回避）。
+- **コピペ（小節境界を保持）**: クリップボードは `NoteElement[][]`（コピー元の小節ごと）。
+  コピー/カット=`collectRangeGrouped`、貼付=`insertGroups`（各小節グループを連続する
+  小節へ配分・不足分は小節を自動追加）。**flat な `collectRange`/`insertElements` で
+  貼ると複数小節が1小節に詰め込まれる**ので grouped 版を使うこと。
 - **再生(soundfont)**: 初回再生で CDN(gleitz MusyngKite)からサンプルを読むので少し待つ。
   オフライン/失敗時はオシレータ音へ自動フォールバック。読込中は `startAt=Infinity` で
   プレイヘッド据え置き、停止判定は `this.ctx !== ctx`。
