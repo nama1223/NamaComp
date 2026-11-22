@@ -15,6 +15,11 @@ A score-input app that runs in the browser. Still far from completion, so it is 
 ### Current state
 Enter notes, rests and symbols on per-part staves, using roll or keyboard input. The toolbar has six groups: Symbols / Measures / Select / Expression / View / Play. Note fonts: Bravura, Leland or Petaluma. A score manager (instrumentation), import/export and playback checks are in progress.
 
+## License & Redistribution
+
+For the policy on modification and redistribution, see "Modification & Redistribution" in the About section of the Nama Studio top page (that page is the latest version of the policy).
+https://nama1223.com/
+
 ## Author
 
 Nama Studio
