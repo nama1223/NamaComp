@@ -75,8 +75,15 @@ export default function App() {
   const midiInputRef = useRef<HTMLInputElement>(null)
   const [showManager, setShowManager] = useState(false)
   const [showPreview, setShowPreview] = useState(false)
+  const [toast, setToast] = useState<string | null>(null)
   // Zen mode hides all chrome so only the staff shows (more room to read).
   const [zen, setZen] = useState(false)
+
+  useEffect(() => {
+    if (!toast) return
+    const timeout = window.setTimeout(() => setToast(null), 4000)
+    return () => window.clearTimeout(timeout)
+  }, [toast])
 
   const [activeFont, setActiveFont] = useState<MusicFontName>('Bravura')
   useEffect(() => {
@@ -692,7 +699,7 @@ export default function App() {
       exportPDF(score.score, `${safeName()}.pdf`)
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err)
-      alert(`PDF書き出しに失敗しました: ${msg}`)
+      setToast(`PDF書き出しに失敗しました: ${msg}`)
     }
   }
 
@@ -709,7 +716,7 @@ export default function App() {
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
-      alert(`音声の書き出しに失敗しました: ${msg}`)
+      setToast(`音声の書き出しに失敗しました: ${msg}`)
     } finally {
       setRendering(false)
     }
@@ -730,7 +737,7 @@ export default function App() {
       })
       .catch((err: unknown) => {
         const msg = err instanceof Error ? err.message : String(err)
-        alert(`読み込みに失敗しました: ${msg}`)
+        setToast(`読み込みに失敗しました: ${msg}`)
       })
   }
 
@@ -750,7 +757,7 @@ export default function App() {
       })
       .catch((err: unknown) => {
         const msg = err instanceof Error ? err.message : String(err)
-        alert(`MIDIの読み込みに失敗しました: ${msg}`)
+        setToast(`MIDIの読み込みに失敗しました: ${msg}`)
       })
   }
 
@@ -1065,6 +1072,16 @@ export default function App() {
           onMove={handleMovePart}
           onUpdate={(i, patch) => score.updatePartMeta(i, patch)}
         />
+      )}
+      {toast && (
+        <button
+          className="toast"
+          type="button"
+          role="alert"
+          onClick={() => setToast(null)}
+        >
+          {toast}
+        </button>
       )}
     </div>
   )
