@@ -37,8 +37,8 @@ const LABEL_W = 8
 const LEFT_PAD = 6
 const TOP_PAD = 10
 const STAVE_H = 86 // vertical advance per part inside a system
-const SYSTEM_GAP = 30
-const MEASURE_W = 210
+const SYSTEM_GAP = 24
+const MEASURE_W = 140
 const FIRST_EXTRA = 64 // extra width for clef/key/time on a system's first measure
 const RIGHT_MARGIN = 14
 
@@ -192,7 +192,7 @@ export function VexRenderer({
 
     // Each measure's note-area width = max(desired, minimum needed for its note
     // count) so notes never spill past the barline (dense measures / small 横).
-    const MIN_PER_NOTE = 30
+    const MIN_PER_NOTE = 20
     const colNoteW: number[] = []
     for (let mi = 0; mi < totalMeasures; mi++) {
       let maxTick = 1
@@ -202,7 +202,7 @@ export function VexRenderer({
         for (const v of m.voices) if (v.length > maxTick) maxTick = v.length
       }
       if (cursor.measureIndex === mi) maxTick += 1 // room for the preview note
-      const minNeeded = 30 + maxTick * MIN_PER_NOTE
+      const minNeeded = 24 + maxTick * MIN_PER_NOTE
       colNoteW.push(Math.max(mw, minNeeded))
     }
 
@@ -233,12 +233,22 @@ export function VexRenderer({
     }
     const systemCount = systems.length
 
+    const rowWidths: number[][] = systems.map((row, si) => {
+      const widths = row.map((mi, idx) => colNoteW[mi] + (idx === 0 ? FIRST_EXTRA : 0))
+      if (layoutMode !== 'scroll' && si < systems.length - 1 && widths.length > 0) {
+        const spare = usableW - widths.reduce((sum, width) => sum + width, 0)
+        if (spare > 0) {
+          const each = spare / widths.length
+          for (let i = 0; i < widths.length; i++) widths[i] += each
+        }
+      }
+      return widths
+    })
+
     let logicalContentW = logicalW
-    for (const row of systems) {
+    for (const widths of rowWidths) {
       let w = LABEL_W + LEFT_PAD + RIGHT_MARGIN
-      row.forEach((mi, idx) => {
-        w += colNoteW[mi] + (idx === 0 ? FIRST_EXTRA : 0)
-      })
+      for (const width of widths) w += width
       if (w > logicalContentW) logicalContentW = w
     }
 
@@ -314,12 +324,30 @@ export function VexRenderer({
     for (let s = 0; s < systemCount; s++) {
       const systemTop = TOP_PAD + s * systemHeight
       const row = systems[s]
+      const widths = rowWidths[s]
+
+      ctx.save()
+      ctx.setFillStyle(dark ? 'rgba(232,234,238,0.055)' : 'rgba(22,24,29,0.045)')
+      ctx.fillRect(
+        LABEL_W + LEFT_PAD - 5,
+        systemTop - 4,
+        widths.reduce((sum, width) => sum + width, 0) + 11,
+        (parts.length - 1) * STAVE_H + 84,
+      )
+      ctx.setFillStyle(dark ? 'rgba(232,234,238,0.30)' : 'rgba(22,24,29,0.28)')
+      ctx.fillRect(
+        LABEL_W + LEFT_PAD - 5,
+        systemTop - 4,
+        3,
+        (parts.length - 1) * STAVE_H + 84,
+      )
+      ctx.restore()
 
       let x = LABEL_W + LEFT_PAD
       for (let col = 0; col < row.length; col++) {
         const measureIndex = row[col]
         const isFirst = col === 0
-        const w = colNoteW[measureIndex] + (isFirst ? FIRST_EXTRA : 0)
+        const w = widths[col]
 
         for (let pi = 0; pi < parts.length; pi++) {
           const part = parts[pi]

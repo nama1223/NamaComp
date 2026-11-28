@@ -11,7 +11,7 @@ interface WheelProps<T> {
   swipeStep?: number
 }
 
-const ITEM_H = 19 // px per row
+const ITEM_H = 21 // px per row
 const HALF = 2 // 5 visible rows (centre ± 2)
 const WINDOW = 3 // render ± 3 rows (extra headroom for the slide)
 const VIEWPORT_H = (HALF * 2 + 1) * ITEM_H // 95

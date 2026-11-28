@@ -54,13 +54,13 @@ export function ZoomDrawer({
             className={layoutMode === 'wrap' ? 'active' : ''}
             onClick={() => onSetLayoutMode('wrap')}
           >
-            折り返し
+            折り返し（段組み）
           </button>
           <button
             className={layoutMode === 'scroll' ? 'active' : ''}
             onClick={() => onSetLayoutMode('scroll')}
           >
-            横スクロール
+            横スクロール（1段つなぎ）
           </button>
         </div>
       </div>

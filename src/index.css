@@ -672,6 +672,9 @@ button {
 .input-area.input-keyboard {
   height: clamp(196px, 32vh, 240px);
 }
+.input-area.input-picker {
+  height: clamp(184px, 27vh, 216px);
+}
 /* Slim input-method toggle on the left edge of the input area. */
 .method-tabs {
   flex: 0 0 auto;
@@ -709,10 +712,10 @@ button {
   align-items: flex-start;
   align-content: center;
   justify-content: center;
-  gap: 8px 10px;
+  gap: 8px 12px;
   width: 100%;
   height: 100%;
-  padding: 8px 8px 12px;
+  padding: 8px 12px 10px;
   overflow: auto;
 }
 .picker-roll.overflow {
@@ -725,7 +728,7 @@ button {
   flex: 0 0 auto;
 }
 .pk-wheels .wheel {
-  width: 84px;
+  width: 88px;
 }
 /* Small adjusters drop to their own centered row so the wheels + commit
    buttons always stay visible on the first row (narrow phones included). */
@@ -734,53 +737,54 @@ button {
 .pk-controls {
   order: 3;
   flex-basis: 100%;
-  display: flex;
-  flex-wrap: nowrap;
-  justify-content: center;
-  gap: 3px;
-  overflow-x: auto;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  width: 100%;
+  overflow: visible;
 }
 .pk-ctrl {
   display: flex;
   align-items: center;
-  gap: 0;
-  height: 30px;
-  padding: 0 1px;
+  gap: 2px;
+  height: 36px;
+  padding: 0 6px;
+  justify-content: center;
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--panel-2);
   flex: 0 0 auto;
 }
 .pk-ctrl-label {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--fg-dim);
   padding: 0 1px;
 }
 .pk-ctrl-val {
-  min-width: 14px;
+  min-width: 18px;
   text-align: center;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
 .pk-ctrl button {
-  width: 18px;
-  height: 24px;
+  width: 32px;
+  height: 32px;
   border: none;
   background: transparent;
-  font-size: 11px;
+  font-size: 13px;
   border-radius: 5px;
 }
 .pk-ctrl.pk-acc {
-  gap: 2px;
+  gap: 4px;
   padding: 0 3px;
 }
 .pk-ctrl.pk-acc button {
-  width: 22px;
-  height: 26px;
+  width: 34px;
+  height: 32px;
   border: 1px solid var(--border);
   background: var(--panel);
-  font-size: 14px;
+  font-size: 15px;
 }
 .pk-ctrl.pk-acc button.on {
   background: var(--accent-soft);
@@ -791,16 +795,18 @@ button {
   order: 2;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
   flex: 0 0 auto;
-  width: 78px;
+  width: 84px;
+  height: 107px;
 }
 .pk-commit button {
+  flex: 1;
   border: 1px solid var(--border);
   border-radius: 9px;
   font-size: 15px;
   font-weight: 800;
-  padding: 5px 0;
+  padding: 0;
 }
 
 .wheel {
@@ -818,8 +824,8 @@ button {
   position: absolute;
   left: 0;
   right: 0;
-  top: 38px; /* 2 * ITEM_H */
-  height: 19px; /* ITEM_H */
+  top: 42px; /* 2 * ITEM_H */
+  height: 21px; /* ITEM_H */
   background: var(--panel);
   border-top: 1px solid var(--border);
   border-bottom: 1px solid var(--border);
@@ -837,23 +843,23 @@ button {
   border: none;
   background: transparent;
   text-align: center;
-  line-height: 19px;
+  line-height: 21px;
   padding: 0 2px;
   white-space: nowrap;
   overflow: hidden;
 }
 .wheel-cell.cur {
   font-weight: 800;
-  font-size: 14px;
+  font-size: 15px;
   color: var(--fg);
 }
 .wheel-cell.near {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--fg-dim);
   opacity: 0.85;
 }
 .wheel-cell.far {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--fg-dim);
   opacity: 0.45;
 }
@@ -958,8 +964,6 @@ button {
   color: var(--danger);
   border-color: var(--danger) !important;
   font-size: 14px !important;
-  min-height: 26px !important;
-  flex: 0 0 auto !important;
 }
 /* Tuplet stepper sitting above the note/rest buttons. */
 .commit-tuplet {
