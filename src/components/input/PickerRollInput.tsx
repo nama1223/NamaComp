@@ -10,6 +10,8 @@ interface PickerRollInputProps {
   onCommitRest: () => void
   onCommitDelete: () => void
   overflow: boolean
+  overflowWhole: number
+  onSemitone: (delta: number) => void
 }
 
 const STEPS: Step[] = ['C', 'D', 'E', 'F', 'G', 'A', 'B']
@@ -76,7 +78,7 @@ export function PickerRollInput({
   onCommitNote,
   onCommitRest,
   onCommitDelete,
-  overflow,
+  overflow, overflowWhole, onSemitone,
 }: PickerRollInputProps) {
   const pitchIndex = Math.max(
     0,
@@ -126,7 +128,28 @@ export function PickerRollInput({
       </div>
 
       {/* 小さな調整類を 2 列グリッドにまとめてコンパクトに */}
+      {overflowWhole > 0 && (
+        <div className="pk-overflow" title="はみ出し量">
+          ＋
+          {(() => {
+            // Decompose the overflow (whole-note fraction) into note glyphs,
+            // largest first (e.g. 3/8 over -> ♪ + 𝅘𝅥𝅯), so the amount reads
+            // as music, not as a count of 64ths.
+            const glyphs: string[] = []
+            let rem = overflowWhole
+            for (const v of NOTE_VALUES) {
+              while (rem >= 1 / v - 1e-6 && glyphs.length < 8) {
+                glyphs.push(VALUE_GLYPH[v])
+                rem -= 1 / v
+              }
+            }
+            if (glyphs.length === 0) glyphs.push(VALUE_GLYPH[64])
+            return glyphs.map((g, i) => <span key={i}>{g}</span>)
+          })()}
+        </div>
+      )}
       <div className="pk-controls">
+        <div className="pk-ctrl"><span>半音</span><button onClick={()=>onSemitone(-1)}>－</button><button onClick={()=>onSemitone(1)}>＋</button></div>
         <div className="pk-ctrl">
           <span className="pk-ctrl-label">Oct</span>
           <button

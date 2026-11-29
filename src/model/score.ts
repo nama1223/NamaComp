@@ -184,6 +184,52 @@ export function cloneElements(els: NoteElement[]): NoteElement[] {
   }))
 }
 
+export function setMeasureRepeat(score: Score, measureIndex: number, repeat: 1 | 2 | undefined): Score {
+  if (repeat === 1 && measureIndex < 1) return score
+  if (repeat === 2 && measureIndex < 3) return score
+  const parts = score.parts.map((part) => {
+    const measures = [...part.measures]
+    const copyVoices = (sourceIndex: number, targetIndex: number) => {
+      const source = measures[sourceIndex]
+      const target = measures[targetIndex]
+      if (!source || !target) return
+      measures[targetIndex] = { ...target, voices: source.voices.map(cloneElements) }
+    }
+    if (repeat === 1) {
+      copyVoices(measureIndex - 1, measureIndex)
+      const target = measures[measureIndex]
+      if (target) measures[measureIndex] = { ...target, repeat: 1 }
+    } else if (repeat === 2) {
+      copyVoices(measureIndex - 3, measureIndex - 1)
+      copyVoices(measureIndex - 2, measureIndex)
+      for (const mi of [measureIndex - 1, measureIndex]) {
+        const target = measures[mi]
+        if (target) measures[mi] = { ...target, repeat: 2 }
+      }
+    } else {
+      const target = measures[measureIndex]
+      if (target) { const next = { ...target }; delete next.repeat; measures[measureIndex] = next }
+    }
+    return { ...part, measures }
+  })
+  return { ...score, parts }
+}
+
+export function expandGroups(groups: NoteElement[][], total: number): NoteElement[][] {
+  if (!groups.length || total <= 0) return []
+  return Array.from({ length: Math.floor(total) }, (_, i) => groups[i % groups.length])
+}
+
+export function nextMarkLabel(marks: Record<number, string> | undefined): string {
+  const used = new Set(Object.values(marks ?? {}).filter((v) => /^[A-Z]$/.test(v)))
+  for (let n = 0; ; n++) {
+    let value = n + 1
+    let label = ''
+    while (value > 0) { value--; label = String.fromCharCode(65 + value % 26) + label; value = Math.floor(value / 26) }
+    if (!used.has(label)) return label
+  }
+}
+
 /** Collect elements in [start..end] (inclusive) within one part+voice. */
 export function collectRange(
   score: Score,

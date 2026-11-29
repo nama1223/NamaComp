@@ -40,6 +40,8 @@ interface StaffAreaProps {
   selection?: NormSelection | null
   playMeasure?: number | null
   fontToken: MusicFontName
+  bandAlpha?: number
+  focusPartIndex?: number | null
   children?: ReactNode
 }
 
@@ -67,6 +69,8 @@ export function StaffArea({
   selection,
   playMeasure,
   fontToken,
+  bandAlpha,
+  focusPartIndex,
   children,
 }: StaffAreaProps) {
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -210,6 +214,8 @@ export function StaffArea({
           selection={selection}
           playMeasure={playMeasure}
           fontToken={fontToken}
+          bandAlpha={bandAlpha}
+          focusPartIndex={focusPartIndex}
         />
       </div>
 

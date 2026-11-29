@@ -6,8 +6,8 @@ import { scoreToEvents, scheduleNote } from './player'
 
 const SAMPLE_RATE = 44100
 
-export async function renderScore(score: Score): Promise<AudioBuffer> {
-  const { events, total } = scoreToEvents(score)
+export async function renderScore(score: Score, mix?: import('./player').PartMix): Promise<AudioBuffer> {
+  const { events, total } = scoreToEvents(score,mix)
   const seconds = Math.max(0.2, total + 0.4)
   const length = Math.ceil(seconds * SAMPLE_RATE)
 

@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { Duration, NoteElement, NoteValue, Step } from '../types/score'
 import type {
   Cursor,
@@ -32,6 +32,17 @@ const INITIAL_PICKER: PickerState = {
   natural: false,
   tuplet: 0,
 }
+const PICKER_KEY = 'namacomp_picker_v1'
+function loadPicker(): Pick<PickerState, 'value' | 'dots' | 'tuplet'> {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(PICKER_KEY) ?? 'null')
+    if (parsed && [1, 2, 4, 8, 16, 32, 64].includes(parsed.value)) return {
+      value: parsed.value, dots: [0, 1, 2].includes(parsed.dots) ? parsed.dots : 0,
+      tuplet: Number.isFinite(parsed.tuplet) && parsed.tuplet >= 0 ? parsed.tuplet : 0,
+    }
+  } catch { /* unavailable storage or malformed value */ }
+  return { value: INITIAL_PICKER.value, dots: INITIAL_PICKER.dots, tuplet: INITIAL_PICKER.tuplet }
+}
 
 const INITIAL_CURSOR: Cursor = {
   partIndex: 0,
@@ -49,7 +60,11 @@ export function tupletRatio(actual: number): { actual: number; normal: number } 
 
 export function useInputState(initialMethod: InputMethod) {
   const [method, setMethod] = useState<InputMethod>(initialMethod)
-  const [picker, setPicker] = useState<PickerState>(INITIAL_PICKER)
+  const [picker, setPicker] = useState<PickerState>(() => ({ ...INITIAL_PICKER, ...loadPicker() }))
+  useEffect(() => {
+    try { localStorage.setItem(PICKER_KEY, JSON.stringify({ value: picker.value, dots: picker.dots, tuplet: picker.tuplet })) }
+    catch { /* storage may be unavailable */ }
+  }, [picker.value, picker.dots, picker.tuplet])
   const [cursor, setCursor] = useState<Cursor>(INITIAL_CURSOR)
   const [mode, setMode] = useState<EditMode>('normal')
   const [selection, setSelection] = useState<Selection | null>(null)

@@ -5,7 +5,7 @@
 import { Renderer, Stave } from 'vexflow'
 import type { Clef, Score, TimeSignature } from '../types/score'
 import { tempoTimeline } from '../model/score'
-import { drawMeasure } from './VexRenderer'
+import { drawMeasure, drawMarkBox, drawMeasureNumber } from './VexRenderer'
 
 const LABEL_W = 10
 const LEFT_PAD = 8
@@ -204,6 +204,19 @@ export function renderScorePages(score: Score): HTMLCanvasElement[] {
             fg: '#16181d',
             keyName: keyName(eKey),
           })
+          const probe = new Stave(0, 0, 10)
+          const lineTopOff = probe.getYForLine(0)
+          if (pi === 0 && score.marks?.[measureIndex]) {
+            drawMarkBox(ctx, x, systemTop + lineTopOff - 6, score.marks[measureIndex], '#16181d', false)
+          }
+          if (pi === 0 && isFirst) {
+            const mark = score.marks?.[measureIndex]
+            ctx.save()
+            ctx.setFont('sans-serif', 11, 'bold')
+            const offset = mark ? ctx.measureText(mark).width + 14 : 0
+            ctx.restore()
+            drawMeasureNumber(ctx, x + offset, systemTop + lineTopOff - 4, measureIndex + 1, '#16181d')
+          }
         }
         x += w
       }

@@ -38,7 +38,7 @@ const GM_SF_NAME: Record<number, string> = {
   71: 'clarinet',
   73: 'flute',
 }
-function soundfontName(part: Part): string {
+export function soundfontName(part: Part): string {
   return GM_SF_NAME[gmProgram(part)] ?? 'acoustic_grand_piano'
 }
 
@@ -84,11 +84,14 @@ function buildTimeline(score: Score): {
 
 /** Flatten a score into scheduled note events (seconds), applying transpose,
  *  per-measure tempo, and dynamics (which persist per part). */
-export function scoreToEvents(score: Score): { events: PlayEvent[]; total: number } {
+export type PartMix = Record<string, { m?: boolean; s?: boolean; v?: number }>
+export function scoreToEvents(score: Score, mix: PartMix = {}): { events: PlayEvent[]; total: number } {
   const events: PlayEvent[] = []
   const { startSec, spw } = buildTimeline(score)
 
+  const solo = score.parts.some(p => mix[p.id]?.s)
   for (const part of score.parts) {
+    if (mix[part.id]?.m || (solo && !mix[part.id]?.s)) continue
     let vel = DYN_VEL.mf // current dynamic for this part
     const inst = soundfontName(part)
     part.measures.forEach((measure, mi) => {
@@ -109,7 +112,7 @@ export function scoreToEvents(score: Score): { events: PlayEvent[]; total: numbe
                 dur: durSec,
                 freq: midiToFreq(midi),
                 midi,
-                vel,
+                vel: vel * ((mix[part.id]?.v ?? 80) / 100),
                 inst,
               })
             }
@@ -176,9 +179,9 @@ export class Player {
     return Math.max(0, this.ctx.currentTime - this.startAt)
   }
 
-  play(score: Score): void {
+  play(score: Score, mix?: PartMix): void {
     this.stop()
-    const { events, total } = scoreToEvents(score)
+    const { events, total } = scoreToEvents(score, mix)
     if (events.length === 0) {
       this.onEnded?.()
       return

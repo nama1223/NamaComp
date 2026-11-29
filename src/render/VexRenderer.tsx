@@ -137,6 +137,8 @@ export interface VexRendererProps {
   playMeasure?: number | null
   /** Only used as a redraw trigger when the active music font changes. */
   fontToken?: string
+  bandAlpha?: number
+  focusPartIndex?: number | null
 }
 
 export function VexRenderer({
@@ -156,6 +158,8 @@ export function VexRenderer({
   selection,
   playMeasure,
   fontToken,
+  bandAlpha = 0.05,
+  focusPartIndex = null,
 }: VexRendererProps) {
   const hostRef = useRef<HTMLDivElement>(null)
   const wrapRef = useRef<HTMLDivElement>(null)
@@ -179,7 +183,9 @@ export function VexRenderer({
     hitboxRef.current = []
     cursorRectRef.current = null
 
-    const parts = score.parts
+    const partEntries = score.parts.map((part, origIndex) => ({ part, origIndex }))
+      .filter(({ origIndex }) => focusPartIndex === null || origIndex === focusPartIndex)
+    const parts = partEntries.map(({ part }) => part)
     if (parts.length === 0) return
 
     // zoomY uniformly scales glyphs + layout via ctx.scale (no distortion).
@@ -326,20 +332,27 @@ export function VexRenderer({
       const row = systems[s]
       const widths = rowWidths[s]
 
+      const probe = new Stave(0, 0, 10)
+      const lineTopOff = probe.getYForLine(0)
+      const lineBotOff = probe.getYForLine(4)
+      const bandY = systemTop + lineTopOff
+      const bandH = (parts.length - 1) * STAVE_H + lineBotOff - lineTopOff
+      const alpha = Math.min(0.14, Math.max(0, bandAlpha) * (dark ? 1.2 : 1))
       ctx.save()
-      ctx.setFillStyle(dark ? 'rgba(232,234,238,0.055)' : 'rgba(22,24,29,0.045)')
+      ctx.setFillStyle(dark ? `rgba(232,234,238,${alpha})` : `rgba(22,24,29,${alpha})`)
       ctx.fillRect(
         LABEL_W + LEFT_PAD - 5,
-        systemTop - 4,
+        bandY,
         widths.reduce((sum, width) => sum + width, 0) + 11,
-        (parts.length - 1) * STAVE_H + 84,
+        bandH,
       )
-      ctx.setFillStyle(dark ? 'rgba(232,234,238,0.30)' : 'rgba(22,24,29,0.28)')
+      const barAlpha = Math.min(0.5, Math.max(0, bandAlpha) * 6)
+      ctx.setFillStyle(dark ? `rgba(232,234,238,${barAlpha})` : `rgba(22,24,29,${barAlpha})`)
       ctx.fillRect(
         LABEL_W + LEFT_PAD - 5,
-        systemTop - 4,
+        bandY,
         3,
-        (parts.length - 1) * STAVE_H + 84,
+        bandH,
       )
       ctx.restore()
 
@@ -350,6 +363,7 @@ export function VexRenderer({
         const w = widths[col]
 
         for (let pi = 0; pi < parts.length; pi++) {
+          const origIndex = partEntries[pi].origIndex
           const part = parts[pi]
           const measure = part.measures[measureIndex]
           const y = systemTop + pi * STAVE_H
@@ -364,7 +378,7 @@ export function VexRenderer({
 
           // Cursor cell highlight (red when erasing).
           if (
-            cursor.partIndex === pi &&
+            cursor.partIndex === origIndex &&
             cursor.measureIndex === measureIndex
           ) {
             ctx.save()
@@ -419,7 +433,7 @@ export function VexRenderer({
             clef: eClef,
             measure,
             measureIndex,
-            partIndex: pi,
+            partIndex: origIndex,
             time: eTime,
             cursor,
             preview: preview ?? null,
@@ -430,13 +444,25 @@ export function VexRenderer({
             guide: true,
           })
 
+          if (pi === 0 && score.marks?.[measureIndex]) {
+            drawMarkBox(ctx, x, systemTop + lineTopOff - 6, score.marks[measureIndex], fg, !!dark)
+          }
+          if (isFirst && pi === 0) {
+            const mark = pi === 0 ? score.marks?.[measureIndex] : undefined
+            ctx.save()
+            ctx.setFont('sans-serif', 11, 'bold')
+            const markOffset = mark ? ctx.measureText(mark).width + 14 : 0
+            ctx.restore()
+            drawMeasureNumber(ctx, x + markOffset, systemTop + lineTopOff - 4, measureIndex + 1, fg)
+          }
+
           // Cell-level hitbox (fallback / append target).
           hitboxRef.current.push({
             x,
             y,
             w,
             h: STAVE_H,
-            partIndex: pi,
+            partIndex: origIndex,
             measureIndex,
           })
           // Per-note hitboxes (checked first → tap a note to select/erase it).
@@ -446,7 +472,7 @@ export function VexRenderer({
               y,
               w: h.w,
               h: STAVE_H,
-              partIndex: pi,
+            partIndex: origIndex,
               measureIndex,
               voiceIndex: h.voiceIndex,
               elementIndex: h.elementIndex,
@@ -470,6 +496,8 @@ export function VexRenderer({
     selection,
     playMeasure,
     fontToken,
+    bandAlpha,
+    focusPartIndex,
   ])
 
   // Scroll the cursor's measure into view when the cursor moves (input,
@@ -661,6 +689,33 @@ export interface DrawMeasureArgs {
   guide?: boolean
 }
 
+type DrawContext = ReturnType<Renderer['getContext']>
+
+export function drawMarkBox(ctx: DrawContext, x: number, bottomY: number, text: string, fg: string, dark: boolean): void {
+  ctx.save()
+  ctx.setFont('sans-serif', 11, 'bold')
+  const width = ctx.measureText(text).width + 8
+  ctx.setFillStyle(dark ? '#1c1f26' : '#ffffff')
+  ctx.fillRect(x, bottomY - 15, width, 15)
+  ctx.setStrokeStyle(fg)
+  ctx.setLineWidth(1)
+  ctx.beginPath()
+  ctx.moveTo(x, bottomY - 15); ctx.lineTo(x + width, bottomY - 15)
+  ctx.lineTo(x + width, bottomY); ctx.lineTo(x, bottomY)
+  ctx.lineTo(x, bottomY - 15); ctx.stroke()
+  ctx.setFillStyle(fg)
+  ctx.fillText(text, x + 4, bottomY - 3)
+  ctx.restore()
+}
+
+export function drawMeasureNumber(ctx: DrawContext, x: number, y: number, n: number, fg: string): void {
+  ctx.save()
+  ctx.setFont('sans-serif', 10)
+  ctx.setFillStyle(fg)
+  ctx.fillText(String(n), x, y)
+  ctx.restore()
+}
+
 interface ElementHit {
   voiceIndex: number
   elementIndex: number
@@ -747,6 +802,23 @@ export function drawMeasure(args: DrawMeasureArgs): ElementHit[] {
     keyName: keySigName,
     guide = false,
   } = args
+
+  if (measure?.repeat !== undefined) {
+    ctx.save()
+    ctx.setFont('serif', 26, 'bold')
+    ctx.setFillStyle(fg)
+    ctx.fillText(measure.repeat === 1 ? '%' : '%%', stave.getX() + stave.getWidth() / 2 - (measure.repeat === 1 ? 7 : 15), stave.getYForLine(2) + 9)
+    ctx.restore()
+    if (cursor.partIndex === partIndex && cursor.measureIndex === measureIndex) {
+      ctx.save()
+      ctx.setStrokeStyle(CARET_COLOR)
+      ctx.setLineWidth(2)
+      const x = stave.getNoteStartX()
+      ctx.beginPath(); ctx.moveTo(x, stave.getYForLine(0) - 8); ctx.lineTo(x, stave.getYForLine(4) + 8); ctx.stroke()
+      ctx.restore()
+    }
+    return []
+  }
 
   const selHere =
     selection && selection.partIndex === partIndex ? selection : null

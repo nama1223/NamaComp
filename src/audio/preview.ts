@@ -2,6 +2,26 @@
 // AudioContext, lazily created on first use (a user gesture).
 
 let ctx: AudioContext | null = null
+let sfCtx: AudioContext | null = null
+const instruments = new Map<string, Promise<{ play: (note: number, when?: number, options?: { gain?: number; duration?: number }) => unknown } | null>>()
+
+export async function playPartTone(part: import('../types/score').Part | undefined, midi: number): Promise<void> {
+  if (!part) return
+  try {
+    if (!sfCtx) sfCtx = new AudioContext()
+    if (sfCtx.state === 'suspended') void sfCtx.resume()
+    const { soundfontName } = await import('./player')
+    const name = soundfontName(part)
+    let loaded = instruments.get(name)
+    if (!loaded) {
+      loaded = import('soundfont-player').then((m: any) => (m.instrument ?? m.default?.instrument)(sfCtx!, name)).catch(() => null)
+      instruments.set(name, loaded)
+    }
+    const inst = await loaded
+    if (inst) { inst.play(midi, undefined, { gain: 0.75, duration: 0.6 }); return }
+  } catch { /* oscillator fallback */ }
+  playTone(440 * Math.pow(2, (midi - 69) / 12), 0.6)
+}
 
 export function playTone(freq: number, dur = 0.4): void {
   try {

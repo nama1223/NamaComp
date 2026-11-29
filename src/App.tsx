@@ -37,7 +37,10 @@ import {
   midiToFreq,
   keyAlterForStep,
 } from './model/pitch'
-import { playTone } from './audio/preview'
+import { playTone, playPartTone } from './audio/preview'
+import { toConcertScore } from './model/concert'
+import { setMeasureRepeat, expandGroups, nextMarkLabel } from './model/score'
+import { midiToPitchSpelled, shiftFifths, keyAlterForStep } from './model/pitch'
 import {
   durationToWholeFraction,
   measureCapacityWhole,
@@ -71,6 +74,7 @@ export default function App() {
   const score = useScore()
   const input = useInputState(settings.inputMethod)
   const playback = usePlayback()
+  const displayScore = useMemo(() => settings.pitchView === 'concert' ? toConcertScore(score.score) : score.score, [score.score, settings.pitchView])
   const fileInputRef = useRef<HTMLInputElement>(null)
   const midiInputRef = useRef<HTMLInputElement>(null)
   const [showManager, setShowManager] = useState(false)
@@ -112,7 +116,7 @@ export default function App() {
     if (p.natural) return 0
     if (p.sharp) return 1
     if (p.flat) return -1
-    return keyAlterForStep(effKeyFifths, p.step)
+    return keyAlterForStep(settings.pitchView === 'concert' ? shiftFifths(effKeyFifths, score.score.parts[input.cursor.partIndex]?.transpose ?? 0) : effKeyFifths, p.step)
   }
 
   // Key-aware preview note (supersedes the key-blind one from useInputState).
@@ -126,7 +130,7 @@ export default function App() {
       duration: input.buildDuration(),
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [input.picker, effKeyFifths, input.buildDuration],
+    [input.picker, effKeyFifths, input.buildDuration, settings.pitchView, score.score.parts[input.cursor.partIndex]?.transpose],
   )
 
   // Does dropping the previewed note into the cursor's voice overflow the bar?
@@ -138,12 +142,10 @@ export default function App() {
     // Effective time at this measure (mid-piece changes persist forward).
     const time =
       timeTimeline(score.score)[input.cursor.measureIndex] ?? score.score.time
-    return wouldOverflow(
-      used,
-      durationToWholeFraction(previewNote.duration),
-      time,
-    )
+    return wouldOverflow(used, durationToWholeFraction(previewNote.duration), time)
   }, [score.score, input.cursor, previewNote])
+
+  const overflowWhole = useMemo(() => { const part=score.score.parts[input.cursor.partIndex]; const voice=part?.measures[input.cursor.measureIndex]?.voices[input.cursor.voiceIndex]; const time=timeTimeline(score.score)[input.cursor.measureIndex] ?? score.score.time; return Math.max(0,(voice ? voiceUsedWhole(voice):0)+durationToWholeFraction(previewNote.duration)-measureCapacityWhole(time)) }, [score.score,input.cursor,previewNote])
 
   // Keep the cursor inside the current score's bounds. Undo/redo and measure
   // deletion edit the score without touching the cursor, which could otherwise
@@ -304,23 +306,26 @@ export default function App() {
   }
 
   function commitNote() {
-    const pitch = makePitch(
-      input.picker.step,
-      input.picker.octave,
-      currentAlter(),
-    )
+    const viewPitch = makePitch(input.picker.step, input.picker.octave, currentAlter())
+    const part = score.score.parts[input.cursor.partIndex]
+    const transpose = part?.transpose ?? 0
+    const pitch = settings.pitchView === 'concert' && part ? midiToPitchSpelled(pitchToMidi(viewPitch) - transpose, effKeyFifths < 0) : viewPitch
     // Audible feedback at the sounding pitch (matches the keyboard preview).
     const partTranspose =
       score.score.parts[input.cursor.partIndex]?.transpose ?? 0
-    playTone(midiToFreq(pitchToMidi(pitch) + partTranspose))
+    playPartTone(score.score.parts[input.cursor.partIndex], pitchToMidi(pitch) + partTranspose)
     commitElement(makeNote([pitch], input.buildDuration()))
   }
   function commitRest() {
     commitElement(input.buildRest())
   }
   function commitMidi(midi: number) {
-    commitElement(makeNote([midiToPitch(midi)], input.buildDuration()))
+    const part = score.score.parts[input.cursor.partIndex]
+    const transpose = part?.transpose ?? 0
+    const written = settings.pitchView === 'concert' ? midi - transpose : midi
+    commitElement(makeNote([midiToPitchSpelled(written, effKeyFifths < 0)], input.buildDuration()))
   }
+  function onSemitone(delta:number){const view=makePitch(input.picker.step,input.picker.octave,currentAlter());const key=settings.pitchView==='concert'?shiftFifths(effKeyFifths,score.score.parts[input.cursor.partIndex]?.transpose??0):effKeyFifths;const p=midiToPitchSpelled(pitchToMidi(view)+delta,key<0);const sig=keyAlterForStep(key,p.step);input.patchPicker({step:p.step,octave:p.octave,sharp:p.alter===1,flat:p.alter===-1,natural:p.alter===0&&sig!==0})}
 
   function switchMethod() {
     const next = input.method === 'picker' ? 'keyboard' : 'picker'
@@ -528,6 +533,7 @@ export default function App() {
         lastIdx === 0 ? c.elementIndex + lastGroup.length : lastGroup.length,
     }))
   }
+  function pasteRepeated(n:number){const clip=input.clipboard;if(!clip?.length)return;const groups=expandGroups(clip,n).map(g=>cloneElements(g));const cur=input.cursor;score.mutate(s=>insertGroups(s,cur.partIndex,cur.voiceIndex,cur.measureIndex,cur.elementIndex,groups));const last=groups.length-1;input.setCursor(c=>({...c,measureIndex:c.measureIndex+last,elementIndex:groups[last]?.length??0}))}
 
   // ── Expression marks (apply to selection, else cursor note) ───────────────
   function applyToTargets(fn: (el: NoteElement) => NoteElement) {
@@ -696,7 +702,7 @@ export default function App() {
 
   function exportPdf() {
     try {
-      exportPDF(score.score, `${safeName()}.pdf`)
+      exportPDF(displayScore, `${safeName()}.pdf`)
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err)
       setToast(`PDF書き出しに失敗しました: ${msg}`)
@@ -708,7 +714,7 @@ export default function App() {
     if (rendering) return
     setRendering(true)
     try {
-      const buffer = await renderScore(score.score)
+      const buffer = await renderScore(score.score, settings.partMix)
       if (kind === 'wav') {
         downloadBytes(`${safeName()}.wav`, encodeWav(buffer), 'audio/wav')
       } else {
@@ -800,6 +806,10 @@ export default function App() {
           onAppendMany={(n) => score.addMeasures(n)}
           onInsertAfter={insertMeasure}
           onDelete={deleteMeasure}
+          currentMark={score.score.marks?.[input.cursor.measureIndex]} nextLabel={nextMarkLabel(score.score.marks)}
+          onSetMark={(text)=>{const marks={...(score.score.marks??{})};if(text===undefined)delete marks[input.cursor.measureIndex];else marks[input.cursor.measureIndex]=text;score.updateMeta({marks})}}
+          currentRepeat={cursorMeasure?.repeat} canRepeat1={input.cursor.measureIndex>=1} canRepeat2={input.cursor.measureIndex>=3}
+          onSetRepeat={(r)=>{score.mutate(s=>setMeasureRepeat(s,input.cursor.measureIndex,r));if(r)setToast(`${input.cursor.measureIndex+1}小節目を繰り返し記号にしました（元の小節のコピーが入っています）`)}}
         />
       ),
     },
@@ -816,6 +826,7 @@ export default function App() {
           onCopy={copySelection}
           onCut={cutSelection}
           onPaste={pasteClipboard}
+          onPasteRepeated={pasteRepeated}
           onClearSelection={clearSelection}
         />
       ),
@@ -863,6 +874,9 @@ export default function App() {
           layoutMode={settings.layoutMode}
           onSetLayoutMode={(m) => update({ layoutMode: m })}
           onPreview={() => setShowPreview(true)}
+          pitchView={settings.pitchView} onSetPitchView={(pitchView)=>update({pitchView})}
+          bandAlpha={settings.bandAlpha} onSetBandAlpha={(bandAlpha)=>update({bandAlpha})}
+          focusPart={settings.focusPart} onSetFocusPart={(focusPart)=>update({focusPart})}
         />
       ),
     },
@@ -872,10 +886,11 @@ export default function App() {
       icon: '▶',
       content: (
         <PlaybackDrawer
+          parts={score.score.parts.map(p=>({id:p.id,name:p.name}))} partMix={settings.partMix} onPartMix={(id,patch)=>update({partMix:{...settings.partMix,[id]:{...settings.partMix[id],...patch}}})}
           tempo={score.score.tempo}
           onTempo={(tempo) => score.updateMeta({ tempo })}
           isPlaying={playback.isPlaying}
-          onPlay={() => playback.toggle(score.score)}
+          onPlay={() => playback.toggle(score.score, settings.partMix)}
           onStop={playback.stop}
           cursorMeasureIndex={input.cursor.measureIndex}
           cursorTempo={
@@ -902,7 +917,7 @@ export default function App() {
         className={`fa-btn play ${playback.isPlaying ? 'on' : ''}`}
         aria-label={playback.isPlaying ? '停止' : '再生'}
         title={playback.isPlaying ? '停止' : '再生'}
-        onClick={() => playback.toggle(score.score)}
+        onClick={() => playback.toggle(score.score, settings.partMix)}
       >
         {playback.isPlaying ? '■' : '▶'}
       </button>
@@ -953,6 +968,7 @@ export default function App() {
       />
       {!zen && (
         <TopBar
+          saveLabel={score.saveInfo.error?'保存失敗':score.saveInfo.at?`保存済み ${new Date(score.saveInfo.at).toLocaleTimeString()}`:'未保存'}
           fileName={score.score.fileName}
           onRename={(fileName) => score.updateMeta({ fileName })}
           theme={settings.theme}
@@ -983,7 +999,9 @@ export default function App() {
       )}
 
       <StaffArea
-        score={score.score}
+        score={displayScore}
+        bandAlpha={settings.bandAlpha}
+        focusPartIndex={settings.focusPart ? input.cursor.partIndex : null}
         zoomY={settings.zoomY}
         zoomX={settings.zoomX}
         layoutMode={settings.layoutMode}
@@ -1039,9 +1057,13 @@ export default function App() {
         onCommitMidi={commitMidi}
         onCommitDelete={commitDelete}
         overflow={previewOverflow}
+        overflowWhole={overflowWhole}
+        concert={settings.pitchView === 'concert'}
+        onPreviewTone={(midi) => { const part=score.score.parts[input.cursor.partIndex]; if(part) playPartTone(part,midi) }}
         partTranspose={
           score.score.parts[input.cursor.partIndex]?.transpose ?? 0
         }
+        onSemitone={onSemitone}
       />
       </>
       )}
@@ -1057,7 +1079,7 @@ export default function App() {
 
       {showPreview && (
         <PrintPreview
-          score={score.score}
+          score={displayScore}
           fileName={`${safeName()}.pdf`}
           onClose={() => setShowPreview(false)}
         />
@@ -1065,6 +1087,7 @@ export default function App() {
 
       {showManager && (
         <ScoreManager
+          snapshots={score.snapshots} onSnapshot={score.addSnapshot} onRestore={score.restoreSnapshot} onDeleteSnapshot={score.deleteSnapshot}
           parts={score.score.parts}
           onClose={() => setShowManager(false)}
           onAdd={handleAddPart}

@@ -19,6 +19,7 @@ interface TopBarProps {
   onImportXML: () => void
   onImportMIDI: () => void
   onOpenManager: () => void
+  saveLabel:string
 }
 
 const FONTS: MusicFontName[] = ['Bravura', 'Leland', 'Petaluma']
@@ -40,6 +41,7 @@ export function TopBar({
   onImportXML,
   onImportMIDI,
   onOpenManager,
+  saveLabel,
 }: TopBarProps) {
   const [menuOpen, setMenuOpen] = useState(false)
   const [menuView, setMenuView] = useState<'main' | 'import' | 'export'>('main')
@@ -96,6 +98,7 @@ export function TopBar({
           </button>
         )}
       </div>
+      <span className="save-state">{saveLabel}</span>
 
       {menuOpen && (
         <>

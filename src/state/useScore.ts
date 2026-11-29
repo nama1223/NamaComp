@@ -18,6 +18,7 @@ import {
 } from '../model/score'
 
 const KEY = 'namacomp_score_v1'
+const SNAP_KEY='namacomp_snapshots_v1'
 
 function load(): Score {
   try {
@@ -38,6 +39,8 @@ interface History {
 }
 
 export function useScore() {
+  const [saveInfo,setSaveInfo]=useState<{at:number|null;error:boolean}>({at:null,error:false})
+  const [snapshots,setSnapshots]=useState<{at:number;score:Score}[]>(()=>{try{return JSON.parse(localStorage.getItem(SNAP_KEY)||'[]')}catch{return []}})
   // Single atomic history object so multiple commits in one event handler
   // compose correctly (functional updates run in order).
   const [hist, setHist] = useState<History>(() => ({
@@ -50,10 +53,16 @@ export function useScore() {
   useEffect(() => {
     try {
       localStorage.setItem(KEY, JSON.stringify(present))
+      setSaveInfo({at:Date.now(),error:false})
     } catch {
-      /* storage may be unavailable */
+      setSaveInfo((v)=>({...v,error:true}))
     }
   }, [present])
+
+  useEffect(()=>{try{localStorage.setItem(SNAP_KEY,JSON.stringify(snapshots))}catch{}},[snapshots])
+  useEffect(()=>{const latest=snapshots[0];if((!latest||Date.now()-latest.at>=300000)&&JSON.stringify(latest?.score)!==JSON.stringify(present))setSnapshots(v=>[{at:Date.now(),score:present},...v].slice(0,12))},[present])
+  const addSnapshot=useCallback(()=>setSnapshots(v=>[{at:Date.now(),score:present},...v].slice(0,12)),[present])
+  const deleteSnapshot=useCallback((i:number)=>setSnapshots(v=>v.filter((_,j)=>j!==i)),[])
 
   const commit = useCallback((updater: (s: Score) => Score) => {
     setHist((h) => {
@@ -99,6 +108,7 @@ export function useScore() {
       future: [],
     }))
   }, [])
+  const restoreSnapshot=useCallback((i:number)=>{if(snapshots[i])setScore(snapshots[i].score)},[snapshots,setScore])
 
   const insertAt = useCallback(
     (cursor: Cursor, element: NoteElement) => {
@@ -209,6 +219,7 @@ export function useScore() {
   return useMemo(
     () => ({
       score: present,
+      saveInfo,snapshots,addSnapshot,restoreSnapshot,deleteSnapshot,
       setScore,
       insertAt,
       insertAtAutoExpand,
@@ -230,6 +241,7 @@ export function useScore() {
     }),
     [
       present,
+      saveInfo,snapshots,addSnapshot,restoreSnapshot,deleteSnapshot,
       setScore,
       insertAt,
       insertAtAutoExpand,

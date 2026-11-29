@@ -13,8 +13,12 @@ interface InputAreaProps {
   onCommitMidi: (midi: number) => void
   onCommitDelete: () => void
   overflow: boolean
+  overflowWhole: number
+  concert: boolean
+  onPreviewTone: (midi: number) => void
   /** Transposition of the cursor's part (for the keyboard preview tone). */
   partTranspose: number
+  onSemitone:(delta:number)=>void
 }
 
 // A slim method toggle sits on the left edge (always visible, costs no extra
@@ -39,6 +43,7 @@ export function InputArea(props: InputAreaProps) {
         </button>
       </div>
 
+      <span className="input-mode-badge">{props.concert ? '実音で入力中' : '記譜で入力中'}</span>
       <div className="input-body">
         {method === 'picker' ? (
           <PickerRollInput
@@ -48,6 +53,8 @@ export function InputArea(props: InputAreaProps) {
             onCommitRest={props.onCommitRest}
             onCommitDelete={props.onCommitDelete}
             overflow={props.overflow}
+            overflowWhole={props.overflowWhole}
+            onSemitone={props.onSemitone}
           />
         ) : (
           <KeyboardInput
@@ -57,6 +64,9 @@ export function InputArea(props: InputAreaProps) {
             onCommitDelete={props.onCommitDelete}
             overflow={props.overflow}
             partTranspose={props.partTranspose}
+            concert={props.concert}
+            overflowWhole={props.overflowWhole}
+            onPreviewTone={props.onPreviewTone}
           />
         )}
       </div>

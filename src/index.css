@@ -88,6 +88,15 @@ button {
 .zen-toggle:hover {
   opacity: 1;
 }
+.input-mode-badge,.save-state{font-size:10px;opacity:.65;white-space:nowrap}
+.pk-overflow{color:#e23b3b;font-size:20px;line-height:1.1}
+.mix-row,.snapshot-row{display:flex;align-items:center;gap:6px;padding:4px 0}
+.mix-row>span:first-child{flex:1;min-width:80px}
+.mix-row button,.snapshot-row button{padding:4px 8px}
+.mark-input{width:90px}
+.snapshot-section{padding:12px;border-top:1px solid var(--border)}
+.snapshot-section h3{font-size:14px;margin:4px 0 10px}
+.snapshot-row time{flex:1;font-size:12px}
 
 /* Play / undo / redo floating over the staff (bottom-right), costing no row. */
 .float-actions {
@@ -1330,3 +1339,8 @@ button {
     gap: 44px;
   }
 }
+
+.input-mode-badge { font-size: 10px; opacity: .65; margin-inline-start: 8px; }
+.pk-overflow { color: #e23b3b; font-size: 18px; display: flex; gap: 3px; }
+.save-state { font-size: 10px; opacity: .65; white-space: nowrap; }
+.mix-row { display: flex; align-items: center; gap: 6px; }

@@ -81,6 +81,8 @@ export interface Measure {
   time?: TimeSignature
   /** Tempo (quarter BPM) starting at this measure; persists until next override. */
   tempo?: number
+  /** Repeat notation marker; measure content contains the repeated notes. */
+  repeat?: 1 | 2
 }
 
 export interface Part {
@@ -105,4 +107,6 @@ export interface Score {
   time: TimeSignature
   /** Quarter-note BPM. */
   tempo: number
+  /** Rehearsal marks keyed by zero-based measure index. */
+  marks?: Record<number, string>
 }

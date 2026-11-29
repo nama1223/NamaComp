@@ -4,6 +4,7 @@ import { MAX_PARTS } from '../model/score'
 import { INSTRUMENTS, type InstrumentPreset } from '../model/instruments'
 
 interface ScoreManagerProps {
+  snapshots:{at:number}[]; onSnapshot:()=>void; onRestore:(i:number)=>void; onDeleteSnapshot:(i:number)=>void
   parts: Part[]
   onClose: () => void
   onAdd: (preset: InstrumentPreset) => void
@@ -30,6 +31,7 @@ export function ScoreManager({
   onRemove,
   onMove,
   onUpdate,
+  snapshots,onSnapshot,onRestore,onDeleteSnapshot,
 }: ScoreManagerProps) {
   const [sel, setSel] = useState(0)
   const full = parts.length >= MAX_PARTS
@@ -146,6 +148,7 @@ export function ScoreManager({
             ＋ パートを追加
           </button>
         </div>
+        <section className="snapshot-section"><h3>履歴スナップショット</h3><button onClick={onSnapshot}>今の状態を履歴に保存</button>{snapshots.map((s,i)=><div className="snapshot-row" key={`${s.at}-${i}`}><time>{new Date(s.at).toLocaleString()}</time><button onClick={()=>onRestore(i)}>復元</button><button onClick={()=>onDeleteSnapshot(i)}>削除</button></div>)}</section>
         {full && <p className="manager-hint">最大 {MAX_PARTS} 段に達しました。</p>}
       </div>
     </div>

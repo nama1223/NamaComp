@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Score } from '../types/score'
+import type { PartMix } from '../audio/player'
 import { Player, measureStartTimes } from '../audio/player'
 
 export function usePlayback() {
@@ -43,10 +44,10 @@ export function usePlayback() {
   }, [stopRaf])
 
   const play = useCallback(
-    (score: Score) => {
+    (score: Score, mix?:PartMix) => {
       stopRaf()
       startsRef.current = measureStartTimes(score)
-      playerRef.current!.play(score)
+      playerRef.current!.play(score,mix)
       setIsPlaying(true)
       setPlayMeasure(0)
       rafRef.current = requestAnimationFrame(tick)
@@ -68,9 +69,9 @@ export function usePlayback() {
   }, [stopRaf])
 
   const toggle = useCallback(
-    (score: Score) => {
+    (score: Score,mix?:PartMix) => {
       if (playerRef.current!.isPlaying) stop()
-      else play(score)
+      else play(score,mix)
     },
     [play, stop],
   )

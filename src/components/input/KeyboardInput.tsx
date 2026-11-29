@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { NoteValue, Step } from '../../types/score'
 import type { PickerState } from '../../state/useInputState'
 import { midiToFreq } from '../../model/pitch'
-import { playTone } from '../../audio/preview'
+
 
 interface KeyboardInputProps {
   picker: PickerState
@@ -14,6 +14,9 @@ interface KeyboardInputProps {
    *  preview tone plays the sounding pitch so transposing instruments are
    *  audibly correct; the committed (written) pitch is unaffected. */
   partTranspose: number
+  concert: boolean
+  overflowWhole: number
+  onPreviewTone: (midi: number) => void
 }
 
 const WHITE: { step: Step; semi: number; sol: string }[] = [
@@ -52,7 +55,7 @@ export function KeyboardInput({
   onCommitMidi,
   onCommitDelete,
   overflow,
-  partTranspose,
+  partTranspose, concert, overflowWhole, onPreviewTone,
 }: KeyboardInputProps) {
   // Octave is shared with the picker so switching input methods keeps your
   // position; transpose is a local "capo" that only shifts what gets committed.
@@ -63,8 +66,10 @@ export function KeyboardInput({
     const written = (octave + 1) * 12 + semi + transpose
     // Preview the *sounding* pitch (so a B♭ instrument's written ド sounds as
     // concert B♭), but store/commit the written pitch unchanged.
-    playTone(midiToFreq(written + partTranspose))
-    onCommitMidi(written)
+    const midi = (octave + 1) * 12 + semi + transpose
+    const sounding = concert ? midi : midi + partTranspose
+    onPreviewTone(sounding)
+    onCommitMidi(concert ? midi - partTranspose : midi)
   }
 
   const tSign = transpose > 0 ? '+' : ''
@@ -72,6 +77,26 @@ export function KeyboardInput({
   return (
     <div className={`kbd-input ${overflow ? 'overflow' : ''}`}>
       <div className="kbd-controls">
+        {overflowWhole > 0 && (
+          <div className="pk-overflow" title="はみ出し量">
+            ＋
+            {(() => {
+              const GLYPH: Record<number, string> = {
+                1: '𝅝', 2: '𝅗𝅥', 4: '♩', 8: '♪', 16: '𝅘𝅥𝅯', 32: '𝅘𝅥𝅰', 64: '𝅘𝅥𝅱',
+              }
+              const glyphs: string[] = []
+              let rem = overflowWhole
+              for (const v of [1, 2, 4, 8, 16, 32, 64]) {
+                while (rem >= 1 / v - 1e-6 && glyphs.length < 8) {
+                  glyphs.push(GLYPH[v])
+                  rem -= 1 / v
+                }
+              }
+              if (glyphs.length === 0) glyphs.push(GLYPH[64])
+              return glyphs.map((g, i) => <span key={i}>{g}</span>)
+            })()}
+          </div>
+        )}
         <div className="kbd-lens">
           {LEN_CHOICES.map((v) => (
             <button

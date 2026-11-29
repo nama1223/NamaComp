@@ -14,6 +14,10 @@ export interface Settings {
   zoomX: number
   /** Staff layout: 'wrap' = systems wrap to width; 'scroll' = one long row. */
   layoutMode: 'wrap' | 'scroll'
+  pitchView: 'written' | 'concert'
+  bandAlpha: number
+  focusPart: boolean
+  partMix: Record<string, { m?: boolean; s?: boolean; v?: number }>
 }
 
 const KEY = 'namacomp_settings_v1'
@@ -25,6 +29,10 @@ const DEFAULTS: Settings = {
   zoomY: 1,
   zoomX: 1,
   layoutMode: 'wrap',
+  pitchView: 'written',
+  bandAlpha: 0.05,
+  focusPart: false,
+  partMix: {},
 }
 
 function load(): Settings {
