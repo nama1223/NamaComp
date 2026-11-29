@@ -73,6 +73,7 @@ export function KeyboardInput({
 
   return (
     <div className="kbd-input">
+      <div className="kbd-mode-overlay"><div className="kbd-oct">Oct {picker.octave}</div><div>{concert ? '実音モード' : '移調モード'}</div></div>
       <div className="kbd-controls">
         <div className="kbd-lens">
           {LEN_CHOICES.map((v) => (

@@ -58,7 +58,7 @@ export function ScoreManager({
 
         <div className="manager-list">
           {parts.map((part, i) => (
-            <div className="manager-row" key={part.id}>
+            <div className={`manager-row${hiddenParts[part.id] ? ' row-hidden' : ''}`} key={part.id}>
               <span className="manager-idx">{i + 1}</span>
               <input
                 className="manager-name"
@@ -96,7 +96,7 @@ export function ScoreManager({
                   }
                 />
               </label>
-              <button className={hiddenParts[part.id] ? 'active' : ''} onClick={() => onTogglePartVisible?.(part.id)}>{hiddenParts[part.id] ? '非表示' : '表示中'}</button>
+              <button className={`vis-toggle ${hiddenParts[part.id] ? 'is-hidden' : 'is-visible'}`} onClick={() => onTogglePartVisible?.(part.id)}>{hiddenParts[part.id] ? '非表示' : '表示中'}</button>
               <div className="manager-move">
                 <button
                   aria-label="上へ"

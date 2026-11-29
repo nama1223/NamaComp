@@ -9,6 +9,7 @@ interface PickerRollInputProps {
   onCommitNote: () => void
   onCommitRest: () => void
   onCommitDelete: () => void
+  concert: boolean
 }
 
 const STEPS: Step[] = ['C', 'D', 'E', 'F', 'G', 'A', 'B']
@@ -75,6 +76,7 @@ export function PickerRollInput({
   onCommitNote,
   onCommitRest,
   onCommitDelete,
+  concert,
 }: PickerRollInputProps) {
   const pitchIndex = Math.max(
     0,
@@ -93,6 +95,7 @@ export function PickerRollInput({
     <div className="picker-roll">
       {/* 2 つのホイール（音程 / 音価）を上端そろえで横並び */}
       <div className="pk-wheels">
+        <div className="pk-pitch-wrap">
         <Wheel
           className="pitch"
           items={PITCH_ITEMS}
@@ -108,6 +111,8 @@ export function PickerRollInput({
             </span>
           )}
         />
+        <span className="pk-mode-overlay">{concert ? '実音モード' : '移調モード'}</span>
+        </div>
         <Wheel
           className="length"
           items={VALUES_DESC}

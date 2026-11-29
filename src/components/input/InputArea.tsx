@@ -40,7 +40,6 @@ export function InputArea(props: InputAreaProps) {
         </button>
       </div>
 
-      <span className="input-mode-badge">{props.concert ? '実音で入力中' : '記譜で入力中'}</span>
       <div className="input-body">
         {method === 'picker' ? (
           <PickerRollInput
@@ -49,6 +48,7 @@ export function InputArea(props: InputAreaProps) {
             onCommitNote={props.onCommitNote}
             onCommitRest={props.onCommitRest}
             onCommitDelete={props.onCommitDelete}
+            concert={props.concert}
           />
         ) : (
           <KeyboardInput

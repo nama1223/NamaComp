@@ -48,8 +48,8 @@ import {
   durationToWholeFraction,
   measureCapacityWhole,
   wouldOverflow,
-  NOTE_VALUES,
   ladderStep,
+  NOTE_GLYPH,
 } from './model/duration'
 import { exportMusicXML, importMusicXML } from './io/musicxml'
 import { exportMIDI } from './io/midi'
@@ -87,6 +87,22 @@ export default function App() {
   // Zen mode hides all chrome so only the staff shows (more room to read).
   const [zen, setZen] = useState(false)
   const [swipeEdit, setSwipeEdit] = useState(false)
+  const [swipeInfo, setSwipeInfo] = useState<{ title: string; sub: string } | null>(null)
+  const swipeInfoTimer = useRef<number | null>(null)
+
+  function showSwipeInfo(info: { title: string; sub: string }) {
+    if (swipeInfoTimer.current !== null) window.clearTimeout(swipeInfoTimer.current)
+    swipeInfoTimer.current = null
+    setSwipeInfo(info)
+  }
+  function endSwipeInfo() {
+    if (swipeInfoTimer.current !== null) window.clearTimeout(swipeInfoTimer.current)
+    swipeInfoTimer.current = window.setTimeout(() => {
+      setSwipeInfo(null)
+      swipeInfoTimer.current = null
+    }, 900)
+  }
+  useEffect(() => () => { if (swipeInfoTimer.current !== null) window.clearTimeout(swipeInfoTimer.current) }, [])
 
   useEffect(() => {
     if (!toast) return
@@ -150,7 +166,18 @@ export default function App() {
     return wouldOverflow(used, durationToWholeFraction(previewNote.duration), time)
   }, [score.score, input.cursor, previewNote])
 
-  const overflowWhole = useMemo(() => { const part=score.score.parts[input.cursor.partIndex]; const voice=part?.measures[input.cursor.measureIndex]?.voices[input.cursor.voiceIndex]; const time=timeTimeline(score.score)[input.cursor.measureIndex] ?? score.score.time; return Math.max(0,(voice ? voiceUsedWhole(voice):0)+durationToWholeFraction(previewNote.duration)-measureCapacityWhole(time)) }, [score.score,input.cursor,previewNote])
+  const overflowWhole = useMemo(() => {
+    const part = score.score.parts[input.cursor.partIndex]
+    const voice = part?.measures[input.cursor.measureIndex]?.voices[input.cursor.voiceIndex]
+    const time = timeTimeline(score.score)[input.cursor.measureIndex] ?? score.score.time
+    const used = voice ? voiceUsedWhole(voice) : 0
+    const cap = measureCapacityWhole(time)
+    const contentOverflow = Math.max(0, used - cap)
+    const previewExcess = input.mode === 'normal' && !input.selection
+      ? Math.max(0, used + durationToWholeFraction(previewNote.duration) - cap) - contentOverflow
+      : 0
+    return contentOverflow + previewExcess
+  }, [score.score, input.cursor, previewNote, input.mode, input.selection])
 
   // Keep the cursor inside the current score's bounds. Undo/redo and measure
   // deletion edit the score without touching the cursor, which could otherwise
@@ -336,13 +363,40 @@ export default function App() {
     const el=score.score.parts[t.partIndex]?.measures[t.measureIndex]?.voices[t.voiceIndex]?.[t.elementIndex]
     const part=score.score.parts[t.partIndex]
     if(el?.kind==='note'&&part) playPartTone(part,pitchToMidi(el.pitches[0])+steps+part.transpose)
-    score.mutate(s=>updateElement(s,t.partIndex,t.measureIndex,t.voiceIndex,t.elementIndex,el=>el.kind==='note'?{...el,pitches:el.pitches.map(p=>midiToPitch(pitchToMidi(p)+steps))}:el))
+    if (el?.kind === 'note' && el.pitches[0]) {
+      const written = midiToPitch(pitchToMidi(el.pitches[0]) + steps)
+      const displayed = settings.pitchView === 'concert' && part
+        ? midiToPitch(pitchToMidi(written) + part.transpose)
+        : written
+      showSwipeInfo({ title: pitchLabel(displayed), sub: durationLabel(el.duration) })
+    } else if (el) showSwipeInfo({ title: '休符', sub: durationLabel(el.duration) })
+    transposeTargets(steps, t)
   }
   function onSwipeDuration(t: ClickTarget & {partIndex:number;measureIndex:number}, steps:number) {
     selectSwipeTarget(t)
+    const original = score.score.parts[t.partIndex]?.measures[t.measureIndex]?.voices[t.voiceIndex]?.[t.elementIndex]
+    let resultDuration = original?.duration
     score.mutate(s=>{let next=s;const dir=Math.sign(steps);for(let n=0;n<Math.abs(steps);n++){const el=next.parts[t.partIndex]?.measures[t.measureIndex]?.voices[t.voiceIndex]?.[t.elementIndex];if(!el)break;const d=ladderStep(el.duration,dir);if(!d)break;const voice=next.parts[t.partIndex].measures[t.measureIndex].voices[t.voiceIndex];const time=timeTimeline(next)[t.measureIndex]??next.time;if(voiceUsedWhole(voice)-durationToWholeFraction(el.duration)+durationToWholeFraction(d)>measureCapacityWhole(time)+1e-9)break;next=updateElement(next,t.partIndex,t.measureIndex,t.voiceIndex,t.elementIndex,x=>({...x,duration:d}))}return next})
+    // Derive the accepted ladder result with the same capacity checks.
+    if (original) {
+      const voice = score.score.parts[t.partIndex].measures[t.measureIndex].voices[t.voiceIndex]
+      const time = timeTimeline(score.score)[t.measureIndex] ?? score.score.time
+      for (let n = 0; n < Math.abs(steps); n++) {
+        const d = ladderStep(resultDuration!, Math.sign(steps))
+        if (!d || voiceUsedWhole(voice) - durationToWholeFraction(original.duration) + durationToWholeFraction(d) > measureCapacityWhole(time) + 1e-9) break
+        resultDuration = d
+      }
+      const pitch = original.kind === 'note' ? original.pitches[0] : null
+      const part = score.score.parts[t.partIndex]
+      const displayed = pitch && settings.pitchView === 'concert' && part
+        ? midiToPitch(pitchToMidi(pitch) + part.transpose)
+        : pitch
+      showSwipeInfo({ title: displayed ? pitchLabel(displayed) : '休符', sub: durationLabel(resultDuration ?? original.duration) })
+    }
   }
-  function onNoteTap(t: ClickTarget & {partIndex:number;measureIndex:number}) { selectSwipeTarget(t); const el=score.score.parts[t.partIndex]?.measures[t.measureIndex]?.voices[t.voiceIndex]?.[t.elementIndex];if(el?.kind==='note')score.mutate(s=>updateElement(s,t.partIndex,t.measureIndex,t.voiceIndex,t.elementIndex,x=>({...x,pitches:x.pitches.map(respellPitch)}))) }
+  function pitchLabel(p: {step:string;alter:number;octave:number}) { return `${p.step}${p.alter === 2 ? '𝄪' : p.alter === 1 ? '♯' : p.alter === -1 ? '♭' : p.alter === -2 ? '𝄫' : '♮'}${p.octave}` }
+  function durationLabel(d: NoteElement['duration']) { return `${NOTE_GLYPH[d.value]}${'・'.repeat(d.dots)}` }
+  function onNoteTap(t: ClickTarget & {partIndex:number;measureIndex:number}) { selectSwipeTarget(t); const el=score.score.parts[t.partIndex]?.measures[t.measureIndex]?.voices[t.voiceIndex]?.[t.elementIndex];if(el?.kind==='note'){const respelled=el.pitches.map(respellPitch);const part=score.score.parts[t.partIndex];const display=respelled[0]&&settings.pitchView==='concert'&&part?midiToPitch(pitchToMidi(respelled[0])+part.transpose):respelled[0];showSwipeInfo({title:display?pitchLabel(display):'休符',sub:durationLabel(el.duration)});score.mutate(s=>updateElement(s,t.partIndex,t.measureIndex,t.voiceIndex,t.elementIndex,x=>({...x,pitches:x.pitches.map(respellPitch)})))}else if(el)showSwipeInfo({title:'休符',sub:durationLabel(el.duration)}) }
 
   function switchMethod() {
     const next = input.method === 'picker' ? 'keyboard' : 'picker'
@@ -392,7 +446,11 @@ export default function App() {
   // Re-pitch the target(s) by ±1 semitone — the whole selection when one
   // exists, otherwise the note under the cursor. Lets a wrong note (or a run)
   // be corrected in place instead of erased and re-entered. (step: +1 = up.)
-  function transposeTargets(step: number) {
+  function transposeTargets(step: number, target?: ClickTarget & { partIndex: number; measureIndex: number }) {
+    if (target) {
+      score.mutate(s => updateElement(s, target.partIndex, target.measureIndex, target.voiceIndex, target.elementIndex, el => el.kind === 'note' ? { ...el, pitches: el.pitches.map(p => midiToPitch(pitchToMidi(p) + step)) } : el))
+      return
+    }
     applyToTargets((el) =>
       el.kind === 'note'
         ? {
@@ -402,17 +460,6 @@ export default function App() {
         : el,
     )
   }
-  // Change the note value of the target(s) by one step (+1 = longer toward a
-  // whole note, -1 = shorter). Applies to the selection or the cursor element.
-  function changeValueTargets(step: number) {
-    applyToTargets((el) => {
-      const i = NOTE_VALUES.indexOf(el.duration.value)
-      if (i < 0) return el
-      const ni = Math.max(0, Math.min(NOTE_VALUES.length - 1, i - step))
-      return { ...el, duration: { ...el.duration, value: NOTE_VALUES[ni] } }
-    })
-  }
-
   // ── Selection + clipboard ─────────────────────────────────────────────────
   const normSelection = useMemo(
     () => (input.selection ? normalizeSelection(input.selection) : null),
@@ -1023,9 +1070,11 @@ export default function App() {
         hiddenParts={settings.hiddenParts}
         overflowWhole={overflowWhole}
         swipeEdit={swipeEdit}
+        swipeInfo={swipeInfo}
         onSwipePitch={onSwipePitch}
         onSwipeDuration={onSwipeDuration}
         onNoteTap={onNoteTap}
+        onSwipeEnd={endSwipeInfo}
         zoomY={settings.zoomY}
         zoomX={settings.zoomX}
         layoutMode={settings.layoutMode}
@@ -1061,14 +1110,6 @@ export default function App() {
         }
         onStep={moveStep}
         onMeasure={moveMeasure}
-        canEdit={
-          !!normSelection ||
-          cursorMeasure?.voices[input.cursor.voiceIndex]?.[
-            input.cursor.elementIndex
-          ] != null
-        }
-        onPitch={transposeTargets}
-        onValue={changeValueTargets}
         swipeEdit={swipeEdit}
         onToggleSwipe={()=>{setSwipeEdit(v=>{const next=!v;if(next)input.setMode('normal');return next})}}
       />
@@ -1118,7 +1159,19 @@ export default function App() {
           onMove={handleMovePart}
           onUpdate={(i, patch) => score.updatePartMeta(i, patch)}
           hiddenParts={settings.hiddenParts}
-          onTogglePartVisible={(id)=>update({hiddenParts:{...settings.hiddenParts,[id]:!settings.hiddenParts[id]}})}
+          onTogglePartVisible={(id)=>{
+            const partIndex = score.score.parts.findIndex((part) => part.id === id)
+            const hiding = !settings.hiddenParts[id]
+            const nextHidden = { ...settings.hiddenParts, [id]: hiding }
+            if (hiding && !score.score.parts.some((part) => !nextHidden[part.id])) return
+            if (hiding && input.cursor.partIndex === partIndex) {
+              let found = -1
+              for (let i = partIndex + 1; i < score.score.parts.length; i++) if (!nextHidden[score.score.parts[i].id]) { found = i; break }
+              if (found < 0) for (let i = partIndex - 1; i >= 0; i--) if (!nextHidden[score.score.parts[i].id]) { found = i; break }
+              if (found >= 0) input.setCursor({ partIndex: found, voiceIndex: 0, elementIndex: 0, measureIndex: 0 })
+            }
+            update({ hiddenParts: nextHidden })
+          }}
         />
       )}
       {toast && (

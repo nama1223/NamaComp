@@ -47,6 +47,8 @@ interface StaffAreaProps {
   onSwipePitch?: React.ComponentProps<typeof VexRenderer>['onSwipePitch']
   onSwipeDuration?: React.ComponentProps<typeof VexRenderer>['onSwipeDuration']
   onNoteTap?: React.ComponentProps<typeof VexRenderer>['onNoteTap']
+  onSwipeEnd?: () => void
+  swipeInfo?: { title: string; sub: string } | null
   children?: ReactNode
 }
 
@@ -81,6 +83,8 @@ export function StaffArea({
   onSwipePitch,
   onSwipeDuration,
   onNoteTap,
+  onSwipeEnd,
+  swipeInfo,
   children,
 }: StaffAreaProps) {
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -197,6 +201,7 @@ export function StaffArea({
 
   return (
     <div className="staff-stage">
+      {swipeInfo && <div className="swipe-loupe"><div className="swipe-loupe-title">{swipeInfo.title}</div><div className="swipe-loupe-sub">{swipeInfo.sub}</div></div>}
       <div
         className="staff-scroll"
         ref={scrollRef}
@@ -231,6 +236,7 @@ export function StaffArea({
           onSwipePitch={onSwipePitch}
           onSwipeDuration={onSwipeDuration}
           onNoteTap={onNoteTap}
+          onSwipeEnd={onSwipeEnd}
         />
       </div>
 

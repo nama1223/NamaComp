@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   Accidental,
   Beam,
@@ -146,6 +146,7 @@ export interface VexRendererProps {
   onSwipePitch?: (t: ClickTarget & { partIndex:number; measureIndex:number }, steps:number) => void
   onSwipeDuration?: (t: ClickTarget & { partIndex:number; measureIndex:number }, steps:number) => void
   onNoteTap?: (t: ClickTarget & { partIndex:number; measureIndex:number }) => void
+  onSwipeEnd?: () => void
 }
 
 export function VexRenderer({
@@ -172,7 +173,9 @@ export function VexRenderer({
   onSwipePitch,
   onSwipeDuration,
   onNoteTap,
+  onSwipeEnd,
 }: VexRendererProps) {
+  const [swipeHi, setSwipeHi] = useState<{ partIndex: number; measureIndex: number; voiceIndex: number; elementIndex: number } | null>(null)
   const hostRef = useRef<HTMLDivElement>(null)
   const wrapRef = useRef<HTMLDivElement>(null)
   const marqueeRef = useRef<HTMLDivElement>(null)
@@ -197,7 +200,7 @@ export function VexRenderer({
     cursorRectRef.current = null
 
     const partEntries = score.parts.map((part, origIndex) => ({ part, origIndex }))
-      .filter(({ part, origIndex }) => !hiddenParts?.[part.id] || origIndex === cursor.partIndex)
+      .filter(({ part }) => !hiddenParts?.[part.id])
     const parts = partEntries.map(({ part }) => part)
     if (parts.length === 0) return
 
@@ -455,23 +458,20 @@ export function VexRenderer({
             fg,
             keyName: keyName(eKey),
             guide: true,
+            highlight: swipeHi?.partIndex === origIndex && swipeHi.measureIndex === measureIndex ? { voiceIndex: swipeHi.voiceIndex, elementIndex: swipeHi.elementIndex } : null,
           })
 
-          if (pi === 0 && measureIndex === cursor.measureIndex && overflowWhole > 0) {
-            ctx.save(); ctx.setFont('sans-serif', 13, 'bold'); ctx.setFillStyle('#e23b3b');
-            ctx.fillText('＋' + overflowGlyphs(overflowWhole).join(''), stave.getX() + stave.getWidth() - ctx.measureText('＋' + overflowGlyphs(overflowWhole).join('')).width - 2, stave.getYForLine(0) - 6); ctx.restore()
+          if (origIndex === cursor.partIndex && measureIndex === cursor.measureIndex && overflowWhole > 0) {
+            const text = 'オーバー長：' + overflowGlyphs(overflowWhole).join('')
+            ctx.save(); ctx.setFont('sans-serif', 12, 'bold'); ctx.setFillStyle('#e23b3b');
+            ctx.fillText(text, stave.getX() + stave.getWidth() - ctx.measureText(text).width - 2, stave.getYForLine(0) - 6); ctx.restore()
           }
 
           if (pi === 0 && score.marks?.[measureIndex]) {
-            drawMarkBox(ctx, x, systemTop + lineTopOff - 6, score.marks[measureIndex], fg, !!dark)
+            drawMarkBox(ctx, x + (isFirst ? 42 : 0), systemTop + lineTopOff - 6, score.marks[measureIndex], fg, !!dark)
           }
           if (isFirst && pi === 0) {
-            const mark = pi === 0 ? score.marks?.[measureIndex] : undefined
-            ctx.save()
-            ctx.setFont('sans-serif', 11, 'bold')
-            const markOffset = mark ? ctx.measureText(mark).width + 14 : 0
-            ctx.restore()
-            drawMeasureNumber(ctx, x + markOffset, systemTop + lineTopOff - 2, measureIndex + 1, fg)
+            drawMeasureNumber(ctx, x, systemTop + lineTopOff - 2, measureIndex + 1, fg)
           }
 
           // Cell-level hitbox (fallback / append target).
@@ -516,6 +516,8 @@ export function VexRenderer({
     fontToken,
     bandAlpha,
     hiddenParts,
+    swipeHi,
+    overflowWhole,
   ])
 
   // Scroll the cursor's measure into view when the cursor moves (input,
@@ -624,7 +626,7 @@ export function VexRenderer({
   }
   function onPointerMove(e: React.PointerEvent<HTMLDivElement>) {
     const g=gestureRef.current
-    if(g){const dx=e.clientX-g.x0,dy=e.clientY-g.y0;if(!g.axis&&Math.max(Math.abs(dx),Math.abs(dy))>=14)g.axis=Math.abs(dy)>=Math.abs(dx)?'v':'h';if(g.axis==='v'){const total=Math.trunc(-dy/18),delta=total-g.appliedPitch;if(delta){onSwipePitch?.(g.target,delta);g.appliedPitch=total}}else if(g.axis==='h'){const total=Math.trunc(dx/24),delta=total-g.appliedDur;if(delta){onSwipeDuration?.(g.target,delta);g.appliedDur=total}}return}
+    if(g){const dx=e.clientX-g.x0,dy=e.clientY-g.y0;if(!g.axis&&Math.max(Math.abs(dx),Math.abs(dy))>=14){g.axis=Math.abs(dy)>=Math.abs(dx)?'v':'h';setSwipeHi({...g.target})}if(g.axis==='v'){const total=Math.trunc(-dy/18),delta=total-g.appliedPitch;if(delta){onSwipePitch?.(g.target,delta);g.appliedPitch=total}}else if(g.axis==='h'){const total=Math.trunc(dx/24),delta=total-g.appliedDur;if(delta){onSwipeDuration?.(g.target,delta);g.appliedDur=total}}return}
     const mq = marquee.current
     const wrap = wrapRef.current
     if (!mq || !wrap) return
@@ -642,7 +644,7 @@ export function VexRenderer({
   }
   function onPointerUp(e: React.PointerEvent<HTMLDivElement>) {
     const g=gestureRef.current
-    if(g){if(!g.axis)onNoteTap?.(g.target);draggedRef.current=true;gestureRef.current=null;return}
+    if(g){if(!g.axis)onNoteTap?.(g.target);setSwipeHi(null);onSwipeEnd?.();draggedRef.current=true;gestureRef.current=null;return}
     const mq = marquee.current
     if (!mq) return
     marquee.current = null
@@ -720,6 +722,7 @@ export interface DrawMeasureArgs {
   /** Show faint "remaining beats" ghost rests (on-screen editing). Off for
    *  print/PDF, which keeps the classic whole-rest for empty measures. */
   guide?: boolean
+  highlight?: { voiceIndex: number; elementIndex: number } | null
 }
 
 type DrawContext = ReturnType<Renderer['getContext']>
@@ -834,6 +837,7 @@ export function drawMeasure(args: DrawMeasureArgs): ElementHit[] {
     fg,
     keyName: keySigName,
     guide = false,
+    highlight = null,
   } = args
 
   if (measure?.repeat !== undefined) {
@@ -904,7 +908,8 @@ export function drawMeasure(args: DrawMeasureArgs): ElementHit[] {
         selHere != null &&
         vi === selHere.voiceIndex &&
         inNormSelection(selHere, measureIndex, i)
-      const style = isSel ? NOTE_STYLE_SELECT : voiceStyle
+      const isSwipeHi = highlight != null && vi === highlight.voiceIndex && i === highlight.elementIndex
+      const style = isSwipeHi ? { fillStyle: '#2563eb', strokeStyle: '#2563eb' } : isSel ? NOTE_STYLE_SELECT : voiceStyle
       return buildStaveNote(el, clef, style)
     })
 
