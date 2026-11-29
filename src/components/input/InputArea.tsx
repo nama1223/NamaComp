@@ -12,13 +12,10 @@ interface InputAreaProps {
   onCommitRest: () => void
   onCommitMidi: (midi: number) => void
   onCommitDelete: () => void
-  overflow: boolean
-  overflowWhole: number
   concert: boolean
   onPreviewTone: (midi: number) => void
   /** Transposition of the cursor's part (for the keyboard preview tone). */
   partTranspose: number
-  onSemitone:(delta:number)=>void
 }
 
 // A slim method toggle sits on the left edge (always visible, costs no extra
@@ -52,9 +49,6 @@ export function InputArea(props: InputAreaProps) {
             onCommitNote={props.onCommitNote}
             onCommitRest={props.onCommitRest}
             onCommitDelete={props.onCommitDelete}
-            overflow={props.overflow}
-            overflowWhole={props.overflowWhole}
-            onSemitone={props.onSemitone}
           />
         ) : (
           <KeyboardInput
@@ -62,10 +56,8 @@ export function InputArea(props: InputAreaProps) {
             patch={props.patch}
             onCommitMidi={props.onCommitMidi}
             onCommitDelete={props.onCommitDelete}
-            overflow={props.overflow}
             partTranspose={props.partTranspose}
             concert={props.concert}
-            overflowWhole={props.overflowWhole}
             onPreviewTone={props.onPreviewTone}
           />
         )}

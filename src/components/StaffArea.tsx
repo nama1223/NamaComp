@@ -41,7 +41,12 @@ interface StaffAreaProps {
   playMeasure?: number | null
   fontToken: MusicFontName
   bandAlpha?: number
-  focusPartIndex?: number | null
+  hiddenParts?: Record<string, boolean>
+  overflowWhole?: number
+  swipeEdit?: boolean
+  onSwipePitch?: React.ComponentProps<typeof VexRenderer>['onSwipePitch']
+  onSwipeDuration?: React.ComponentProps<typeof VexRenderer>['onSwipeDuration']
+  onNoteTap?: React.ComponentProps<typeof VexRenderer>['onNoteTap']
   children?: ReactNode
 }
 
@@ -70,7 +75,12 @@ export function StaffArea({
   playMeasure,
   fontToken,
   bandAlpha,
-  focusPartIndex,
+  hiddenParts,
+  overflowWhole,
+  swipeEdit,
+  onSwipePitch,
+  onSwipeDuration,
+  onNoteTap,
   children,
 }: StaffAreaProps) {
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -215,7 +225,12 @@ export function StaffArea({
           playMeasure={playMeasure}
           fontToken={fontToken}
           bandAlpha={bandAlpha}
-          focusPartIndex={focusPartIndex}
+          hiddenParts={hiddenParts}
+          overflowWhole={overflowWhole}
+          swipeEdit={swipeEdit}
+          onSwipePitch={onSwipePitch}
+          onSwipeDuration={onSwipeDuration}
+          onNoteTap={onNoteTap}
         />
       </div>
 

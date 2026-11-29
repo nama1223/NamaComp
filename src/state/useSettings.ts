@@ -16,7 +16,7 @@ export interface Settings {
   layoutMode: 'wrap' | 'scroll'
   pitchView: 'written' | 'concert'
   bandAlpha: number
-  focusPart: boolean
+  hiddenParts: Record<string, boolean>
   partMix: Record<string, { m?: boolean; s?: boolean; v?: number }>
 }
 
@@ -31,7 +31,7 @@ const DEFAULTS: Settings = {
   layoutMode: 'wrap',
   pitchView: 'written',
   bandAlpha: 0.05,
-  focusPart: false,
+  hiddenParts: {},
   partMix: {},
 }
 

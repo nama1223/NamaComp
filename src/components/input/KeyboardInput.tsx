@@ -9,13 +9,11 @@ interface KeyboardInputProps {
   patch: (p: Partial<PickerState>) => void
   onCommitMidi: (midi: number) => void
   onCommitDelete: () => void
-  overflow: boolean
   /** Current part's transposition (semitones, sounding = written + this). The
    *  preview tone plays the sounding pitch so transposing instruments are
    *  audibly correct; the committed (written) pitch is unaffected. */
   partTranspose: number
   concert: boolean
-  overflowWhole: number
   onPreviewTone: (midi: number) => void
 }
 
@@ -54,8 +52,7 @@ export function KeyboardInput({
   patch,
   onCommitMidi,
   onCommitDelete,
-  overflow,
-  partTranspose, concert, overflowWhole, onPreviewTone,
+  partTranspose, concert, onPreviewTone,
 }: KeyboardInputProps) {
   // Octave is shared with the picker so switching input methods keeps your
   // position; transpose is a local "capo" that only shifts what gets committed.
@@ -75,28 +72,8 @@ export function KeyboardInput({
   const tSign = transpose > 0 ? '+' : ''
 
   return (
-    <div className={`kbd-input ${overflow ? 'overflow' : ''}`}>
+    <div className="kbd-input">
       <div className="kbd-controls">
-        {overflowWhole > 0 && (
-          <div className="pk-overflow" title="はみ出し量">
-            ＋
-            {(() => {
-              const GLYPH: Record<number, string> = {
-                1: '𝅝', 2: '𝅗𝅥', 4: '♩', 8: '♪', 16: '𝅘𝅥𝅯', 32: '𝅘𝅥𝅰', 64: '𝅘𝅥𝅱',
-              }
-              const glyphs: string[] = []
-              let rem = overflowWhole
-              for (const v of [1, 2, 4, 8, 16, 32, 64]) {
-                while (rem >= 1 / v - 1e-6 && glyphs.length < 8) {
-                  glyphs.push(GLYPH[v])
-                  rem -= 1 / v
-                }
-              }
-              if (glyphs.length === 0) glyphs.push(GLYPH[64])
-              return glyphs.map((g, i) => <span key={i}>{g}</span>)
-            })()}
-          </div>
-        )}
         <div className="kbd-lens">
           {LEN_CHOICES.map((v) => (
             <button

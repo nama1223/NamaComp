@@ -44,13 +44,13 @@ export function soundfontName(part: Part): string {
 
 // Dynamic marking → relative loudness (0..1).
 const DYN_VEL: Record<string, number> = {
-  ppp: 0.2,
-  pp: 0.3,
-  p: 0.42,
-  mp: 0.55,
-  mf: 0.68,
-  f: 0.82,
-  ff: 0.92,
+  ppp: 0.3,
+  pp: 0.42,
+  p: 0.55,
+  mp: 0.7,
+  mf: 0.85,
+  f: 0.95,
+  ff: 1,
   fff: 1,
 }
 
@@ -112,7 +112,7 @@ export function scoreToEvents(score: Score, mix: PartMix = {}): { events: PlayEv
                 dur: durSec,
                 freq: midiToFreq(midi),
                 midi,
-                vel: vel * ((mix[part.id]?.v ?? 80) / 100),
+                vel: vel * ((mix[part.id]?.v ?? 100) / 100),
                 inst,
               })
             }
@@ -148,7 +148,7 @@ export function scheduleNote(
   osc.frequency.value = ev.freq
 
   const gain = ctx.createGain()
-  const peak = 0.32 * (ev.vel ?? 0.68)
+  const peak = 0.5 * (ev.vel ?? 0.85)
   const attack = 0.008
   const release = Math.min(0.12, ev.dur * 0.4)
   gain.gain.setValueAtTime(0, t0)
@@ -193,7 +193,7 @@ export class Player {
     // doesn't jump while soundfont samples load).
     this.startAt = Infinity
     const master = ctx.createGain()
-    master.gain.value = 0.85
+    master.gain.value = 1.0
     master.connect(ctx.destination)
     this.master = master
 

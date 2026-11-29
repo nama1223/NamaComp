@@ -27,6 +27,7 @@ import { makeRest } from '../model/score'
 import {
   durationToWholeFraction,
   measureCapacityWhole,
+  overflowGlyphs,
 } from '../model/duration'
 import type { NoteValue } from '../types/score'
 import { buildStaveNote, type NoteStyle } from './vexMap'
@@ -139,7 +140,12 @@ export interface VexRendererProps {
   /** Only used as a redraw trigger when the active music font changes. */
   fontToken?: string
   bandAlpha?: number
-  focusPartIndex?: number | null
+  hiddenParts?: Record<string, boolean>
+  overflowWhole?: number
+  swipeEdit?: boolean
+  onSwipePitch?: (t: ClickTarget & { partIndex:number; measureIndex:number }, steps:number) => void
+  onSwipeDuration?: (t: ClickTarget & { partIndex:number; measureIndex:number }, steps:number) => void
+  onNoteTap?: (t: ClickTarget & { partIndex:number; measureIndex:number }) => void
 }
 
 export function VexRenderer({
@@ -160,13 +166,19 @@ export function VexRenderer({
   playMeasure,
   fontToken,
   bandAlpha = 0.05,
-  focusPartIndex = null,
+  hiddenParts,
+  overflowWhole = 0,
+  swipeEdit = false,
+  onSwipePitch,
+  onSwipeDuration,
+  onNoteTap,
 }: VexRendererProps) {
   const hostRef = useRef<HTMLDivElement>(null)
   const wrapRef = useRef<HTMLDivElement>(null)
   const marqueeRef = useRef<HTMLDivElement>(null)
   const marquee = useRef<{ x0: number; y0: number; moved: number } | null>(null)
   const draggedRef = useRef(false)
+  const gestureRef = useRef<{target: ClickTarget & {partIndex:number;measureIndex:number};x0:number;y0:number;axis:'v'|'h'|null;appliedPitch:number;appliedDur:number}|null>(null)
   const hitboxRef = useRef<HitBox[]>([])
   // Logical (pre-zoom) bounds of the cursor's measure cell, captured each draw
   // so we can scroll it into view when the cursor moves.
@@ -185,7 +197,7 @@ export function VexRenderer({
     cursorRectRef.current = null
 
     const partEntries = score.parts.map((part, origIndex) => ({ part, origIndex }))
-      .filter(({ origIndex }) => focusPartIndex === null || origIndex === focusPartIndex)
+      .filter(({ part, origIndex }) => !hiddenParts?.[part.id] || origIndex === cursor.partIndex)
     const parts = partEntries.map(({ part }) => part)
     if (parts.length === 0) return
 
@@ -445,6 +457,11 @@ export function VexRenderer({
             guide: true,
           })
 
+          if (pi === 0 && measureIndex === cursor.measureIndex && overflowWhole > 0) {
+            ctx.save(); ctx.setFont('sans-serif', 13, 'bold'); ctx.setFillStyle('#e23b3b');
+            ctx.fillText('＋' + overflowGlyphs(overflowWhole).join(''), stave.getX() + stave.getWidth() - ctx.measureText('＋' + overflowGlyphs(overflowWhole).join('')).width - 2, stave.getYForLine(0) - 6); ctx.restore()
+          }
+
           if (pi === 0 && score.marks?.[measureIndex]) {
             drawMarkBox(ctx, x, systemTop + lineTopOff - 6, score.marks[measureIndex], fg, !!dark)
           }
@@ -454,7 +471,7 @@ export function VexRenderer({
             ctx.setFont('sans-serif', 11, 'bold')
             const markOffset = mark ? ctx.measureText(mark).width + 14 : 0
             ctx.restore()
-            drawMeasureNumber(ctx, x + markOffset, systemTop + lineTopOff - 4, measureIndex + 1, fg)
+            drawMeasureNumber(ctx, x + markOffset, systemTop + lineTopOff - 2, measureIndex + 1, fg)
           }
 
           // Cell-level hitbox (fallback / append target).
@@ -498,7 +515,7 @@ export function VexRenderer({
     playMeasure,
     fontToken,
     bandAlpha,
-    focusPartIndex,
+    hiddenParts,
   ])
 
   // Scroll the cursor's measure into view when the cursor moves (input,
@@ -574,9 +591,20 @@ export function VexRenderer({
   // ── Marquee (drag-rectangle) selection, active only in select mode ─────────
   function onPointerDown(e: React.PointerEvent<HTMLDivElement>) {
     draggedRef.current = false // fresh interaction; clear any stale drag flag
-    if (!selectMode || (e.pointerType === 'mouse' && e.button !== 0)) return
+    if ((e.pointerType === 'mouse' && e.button !== 0)) return
     const wrap = wrapRef.current
     if (!wrap) return
+    if (!selectMode && swipeEdit && e.isPrimary) {
+      const svg=hostRef.current?.querySelector('svg'); if(!svg)return
+      const rect=svg.getBoundingClientRect(), lx=(e.clientX-rect.left)/zoomY, ly=(e.clientY-rect.top)/zoomY
+      const inside=(b:HitBox)=>lx>=b.x&&lx<=b.x+b.w&&ly>=b.y&&ly<=b.y+b.h
+      const hits=hitboxRef.current.filter(b=>b.elementIndex!==undefined&&inside(b))
+      const b=hits.find(x=>x.voiceIndex===cursor.voiceIndex)??hits[0]
+      if(!b)return
+      gestureRef.current={target:{partIndex:b.partIndex,measureIndex:b.measureIndex,voiceIndex:b.voiceIndex??0,elementIndex:b.elementIndex??0},x0:e.clientX,y0:e.clientY,axis:null,appliedPitch:0,appliedDur:0}
+      e.stopPropagation(); try{wrap.setPointerCapture(e.pointerId)}catch{}; return
+    }
+    if (!selectMode) return
     e.stopPropagation() // don't let StaffArea start a pan
     const r = wrap.getBoundingClientRect()
     marquee.current = { x0: e.clientX - r.left, y0: e.clientY - r.top, moved: 0 }
@@ -595,6 +623,8 @@ export function VexRenderer({
     }
   }
   function onPointerMove(e: React.PointerEvent<HTMLDivElement>) {
+    const g=gestureRef.current
+    if(g){const dx=e.clientX-g.x0,dy=e.clientY-g.y0;if(!g.axis&&Math.max(Math.abs(dx),Math.abs(dy))>=14)g.axis=Math.abs(dy)>=Math.abs(dx)?'v':'h';if(g.axis==='v'){const total=Math.trunc(-dy/18),delta=total-g.appliedPitch;if(delta){onSwipePitch?.(g.target,delta);g.appliedPitch=total}}else if(g.axis==='h'){const total=Math.trunc(dx/24),delta=total-g.appliedDur;if(delta){onSwipeDuration?.(g.target,delta);g.appliedDur=total}}return}
     const mq = marquee.current
     const wrap = wrapRef.current
     if (!mq || !wrap) return
@@ -611,6 +641,8 @@ export function VexRenderer({
     }
   }
   function onPointerUp(e: React.PointerEvent<HTMLDivElement>) {
+    const g=gestureRef.current
+    if(g){if(!g.axis)onNoteTap?.(g.target);draggedRef.current=true;gestureRef.current=null;return}
     const mq = marquee.current
     if (!mq) return
     marquee.current = null
@@ -656,7 +688,7 @@ export function VexRenderer({
     <div
       ref={wrapRef}
       className="vex-wrap"
-      style={selectMode ? { touchAction: 'none' } : undefined}
+      style={selectMode || swipeEdit ? { touchAction: 'none' } : undefined}
       onClick={handleClick}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}

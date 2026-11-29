@@ -11,6 +11,8 @@ interface ScoreManagerProps {
   onRemove: (index: number) => void
   onMove: (from: number, to: number) => void
   onUpdate: (index: number, patch: Partial<Part>) => void
+  hiddenParts?: Record<string, boolean>
+  onTogglePartVisible?: (partId: string) => void
 }
 
 const CLEFS: { value: Clef; label: string }[] = [
@@ -31,7 +33,7 @@ export function ScoreManager({
   onRemove,
   onMove,
   onUpdate,
-  snapshots,onSnapshot,onRestore,onDeleteSnapshot,
+  snapshots,onSnapshot,onRestore,onDeleteSnapshot, hiddenParts = {}, onTogglePartVisible,
 }: ScoreManagerProps) {
   const [sel, setSel] = useState(0)
   const full = parts.length >= MAX_PARTS
@@ -94,6 +96,7 @@ export function ScoreManager({
                   }
                 />
               </label>
+              <button className={hiddenParts[part.id] ? 'active' : ''} onClick={() => onTogglePartVisible?.(part.id)}>{hiddenParts[part.id] ? '非表示' : '表示中'}</button>
               <div className="manager-move">
                 <button
                   aria-label="上へ"

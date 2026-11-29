@@ -6,7 +6,7 @@ interface MeasureDrawerProps {
   onAppendMany: (n: number) => void
   onInsertAfter: () => void
   onDelete: () => void
-  currentMark?:string; nextLabel:string; onSetMark:(s?:string)=>void
+  currentMark?:string; onAutoMark:()=>void; onSetCustomMark:(text:string)=>void; onDeleteMark:()=>void
   onSetRepeat:(r:1|2|undefined)=>void; canRepeat1:boolean; canRepeat2:boolean; currentRepeat?:1|2
 }
 
@@ -20,7 +20,7 @@ export function MeasureDrawer({
   onAppendMany,
   onInsertAfter,
   onDelete,
-  currentMark,nextLabel,onSetMark,onSetRepeat,canRepeat1,canRepeat2,currentRepeat,
+  currentMark,onAutoMark,onSetCustomMark,onDeleteMark,onSetRepeat,canRepeat1,canRepeat2,currentRepeat,
 }: MeasureDrawerProps) {
   const [customMark,setCustomMark]=useState('')
   const [count, setCount] = useState(4)
@@ -61,7 +61,7 @@ export function MeasureDrawer({
   return (
     <div className="drawer-content symbols">
       <div className="sym-group">
-        <span className="sym-label">リハーサルマーク（{cursorMeasureIndex+1}小節目）{currentMark?`：${currentMark}`:''}</span><div className="sym-row"><button onClick={()=>onSetMark(nextLabel)}>自動（次の文字）で追加</button><input className="num-input mark-input" maxLength={8} value={customMark} onChange={e=>setCustomMark(e.target.value)} aria-label="リハーサルマーク"/><button disabled={!customMark.trim()} onClick={()=>{onSetMark(customMark.trim());setCustomMark('')}}>追加</button><button className="danger" disabled={!currentMark} onClick={()=>onSetMark(undefined)}>削除</button></div>
+        <span className="sym-label">リハーサルマーク（{cursorMeasureIndex+1}小節目）{currentMark?`：${currentMark}`:''}</span><div className="sym-row"><button onClick={onAutoMark}>自動（次の文字）で追加</button><input className="num-input mark-input" maxLength={8} value={customMark} onChange={e=>setCustomMark(e.target.value)} aria-label="リハーサルマーク"/><button disabled={!customMark.trim()} onClick={()=>{onSetCustomMark(customMark.trim());setCustomMark('')}}>追加</button><button className="danger" disabled={!currentMark} onClick={onDeleteMark}>削除</button></div>
       </div>
       <div className="sym-group"><span className="sym-label">繰り返し記号（カーソル小節に設定）</span><div className="sym-row"><button className={currentRepeat===1?'active':''} disabled={!canRepeat1} onClick={()=>onSetRepeat(1)}>% 前小節を繰り返す</button><button className={currentRepeat===2?'active':''} disabled={!canRepeat2} onClick={()=>onSetRepeat(2)}>%% 2小節繰り返す</button><button className="danger" disabled={!currentRepeat} onClick={()=>onSetRepeat(undefined)}>解除</button></div></div>
       <div className="sym-group">

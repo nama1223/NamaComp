@@ -220,14 +220,13 @@ export function expandGroups(groups: NoteElement[][], total: number): NoteElemen
   return Array.from({ length: Math.floor(total) }, (_, i) => groups[i % groups.length])
 }
 
+export function markLabelForIndex(n: number): string { let value=Math.max(0,Math.floor(n))+1,label=''; while(value>0){value--;label=String.fromCharCode(65+value%26)+label;value=Math.floor(value/26)} return label }
+export function markIndexOfLabel(label: string): number | null { if(!/^[A-Z]+$/.test(label))return null;let n=0;for(const c of label)n=n*26+c.charCodeAt(0)-64;return n-1 }
+export function insertAutoMark(marks: Record<number,string>|undefined,measureIndex:number):Record<number,string>{const next={...(marks??{})};const pos=Object.entries(next).filter(([mi,label])=>Number(mi)<measureIndex&&markIndexOfLabel(label)!==null).length;for(const [mi,label] of Object.entries(next)){const ix=markIndexOfLabel(label);if(Number(mi)>measureIndex&&ix!==null)next[mi]=markLabelForIndex(ix+1)}next[measureIndex]=markLabelForIndex(pos);return next}
+export function deleteMark(marks: Record<number,string>|undefined,measureIndex:number):Record<number,string>{if(!marks||!Object.prototype.hasOwnProperty.call(marks,measureIndex))return marks??{};const next={...marks};delete next[measureIndex];for(const [mi,label] of Object.entries(next)){const ix=markIndexOfLabel(label);if(Number(mi)>measureIndex&&ix!==null)next[mi]=markLabelForIndex(Math.max(0,ix-1))}return next}
 export function nextMarkLabel(marks: Record<number, string> | undefined): string {
-  const used = new Set(Object.values(marks ?? {}).filter((v) => /^[A-Z]$/.test(v)))
-  for (let n = 0; ; n++) {
-    let value = n + 1
-    let label = ''
-    while (value > 0) { value--; label = String.fromCharCode(65 + value % 26) + label; value = Math.floor(value / 26) }
-    if (!used.has(label)) return label
-  }
+  const used = new Set(Object.values(marks ?? {}).filter((v) => /^[A-Z]+$/.test(v)))
+  for (let n = 0; ; n++) { const label=markLabelForIndex(n); if(!used.has(label))return label }
 }
 
 /** Collect elements in [start..end] (inclusive) within one part+voice. */

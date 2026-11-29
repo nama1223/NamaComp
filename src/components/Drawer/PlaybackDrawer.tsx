@@ -46,7 +46,7 @@ export function PlaybackDrawer({
       </div>
 
       <div className="sym-group">
-        <span className="sym-label">パート別ミキサー</span>{parts.map(p=>{const m=partMix[p.id]??{};return <div className="mix-row" key={p.id}><span>{p.name}</span><button className={m.m?'active':''} onClick={()=>onPartMix(p.id,{m:!m.m})}>M</button><button className={m.s?'active':''} onClick={()=>onPartMix(p.id,{s:!m.s})}>S</button><button onClick={()=>onPartMix(p.id,{v:Math.max(0,(m.v??80)-10)})}>◀</button><span>{m.v??80}</span><button onClick={()=>onPartMix(p.id,{v:Math.min(100,(m.v??80)+10)})}>▶</button></div>})}
+        <span className="sym-label">パート別ミキサー</span>{parts.map(p=>{const m=partMix[p.id]??{};return <div className="mix-row" key={p.id}><span>{p.name}</span><button className={m.m?'active':''} onClick={()=>onPartMix(p.id,{m:!m.m})}>M</button><button className={m.s?'active':''} onClick={()=>onPartMix(p.id,{s:!m.s})}>S</button><button onClick={()=>onPartMix(p.id,{v:Math.max(0,(m.v??100)-10)})}>◀</button><span>{m.v??100}</span><button onClick={()=>onPartMix(p.id,{v:Math.min(100,(m.v??100)+10)})}>▶</button></div>})}
       </div>
       <div className="sym-group">
         <span className="sym-label">

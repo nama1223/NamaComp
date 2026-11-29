@@ -18,7 +18,7 @@ export async function playPartTone(part: import('../types/score').Part | undefin
       instruments.set(name, loaded)
     }
     const inst = await loaded
-    if (inst) { inst.play(midi, undefined, { gain: 0.75, duration: 0.6 }); return }
+    if (inst) { inst.play(midi, undefined, { gain: 1.0, duration: 0.6 }); return }
   } catch { /* oscillator fallback */ }
   playTone(440 * Math.pow(2, (midi - 69) / 12), 0.6)
 }
@@ -33,7 +33,7 @@ export function playTone(freq: number, dur = 0.4): void {
     osc.frequency.value = freq
     const gain = ctx.createGain()
     gain.gain.setValueAtTime(0, t0)
-    gain.gain.linearRampToValueAtTime(0.3, t0 + 0.01)
+    gain.gain.linearRampToValueAtTime(0.5, t0 + 0.01)
     gain.gain.exponentialRampToValueAtTime(0.0008, t0 + dur)
     osc.connect(gain)
     gain.connect(ctx.destination)

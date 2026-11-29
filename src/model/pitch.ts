@@ -36,6 +36,31 @@ export function pitchToMidi(p: Pitch): number {
   return (p.octave + 1) * 12 + STEP_SEMITONE[p.step] + p.alter
 }
 
+export function respellPitch(p: Pitch): Pitch {
+  const steps: Step[] = ['C','D','E','F','G','A','B']
+  const midi = pitchToMidi(p)
+  const candidates: Pitch[] = []
+  for (let octave = p.octave - 1; octave <= p.octave + 1; octave++) for (const step of steps) for (let alter = -2; alter <= 2; alter++) {
+    const q = { step, octave, alter }
+    if (pitchToMidi(q) === midi && !(step === p.step && octave === p.octave && alter === p.alter)) candidates.push(q)
+  }
+  candidates.sort((a,b) => {
+    const alterDiff = Math.abs(a.alter) - Math.abs(b.alter)
+    if (alterDiff) return alterDiff
+    if (p.alter !== 0) {
+      const aOpp = Math.sign(a.alter) === -Math.sign(p.alter)
+      const bOpp = Math.sign(b.alter) === -Math.sign(p.alter)
+      if (aOpp !== bOpp) return aOpp ? -1 : 1
+    } else {
+      const belowSharp = (q: Pitch) => q.alter === 1 && (steps.indexOf(q.step) + 1) % 7 === steps.indexOf(p.step)
+      const aPreferred=belowSharp(a), bPreferred=belowSharp(b)
+      if(aPreferred!==bPreferred)return aPreferred?-1:1
+    }
+    return steps.indexOf(a.step)-steps.indexOf(b.step) || a.octave-b.octave
+  })
+  return candidates[0] ?? p
+}
+
 export function midiToPitch(midi: number): Pitch {
   const pc = ((midi % 12) + 12) % 12
   const octave = Math.floor(midi / 12) - 1

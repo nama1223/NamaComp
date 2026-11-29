@@ -16,6 +16,8 @@ interface CursorBarProps {
   onPitch: (step: number) => void
   /** Change the value of the target(s) (+1 = longer, -1 = shorter). */
   onValue: (step: number) => void
+  swipeEdit: boolean
+  onToggleSwipe: () => void
 }
 
 // A tiny ▲▼ control that also responds to mouse-wheel and vertical swipe, so
@@ -97,6 +99,8 @@ export function CursorBar({
   canEdit,
   onPitch,
   onValue,
+  swipeEdit,
+  onToggleSwipe,
 }: CursorBarProps) {
   return (
     <div className="cursor-bar">
@@ -140,6 +144,8 @@ export function CursorBar({
           ⏭
         </button>
       </div>
+
+      <button className={swipeEdit ? 'cbar-swipe active' : 'cbar-swipe'} onClick={onToggleSwipe}>スワイプ編集</button>
 
       {canEdit && (
         <div className="cbar-edit" role="group" aria-label="選択音符の編集">

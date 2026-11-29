@@ -3,6 +3,22 @@
 
 import type { Duration, NoteValue, TimeSignature } from '../types/score'
 
+export const NOTE_GLYPH: Record<NoteValue, string> = { 1:'𝅝', 2:'𝅗𝅥', 4:'♩', 8:'♪', 16:'𝅘𝅥𝅯', 32:'𝅘𝅥𝅰', 64:'𝅘𝅥𝅱' }
+export function overflowGlyphs(whole: number): string[] {
+  const glyphs: string[] = []
+  let rem = whole
+  for (const v of [1, 2, 4, 8, 16, 32, 64] as NoteValue[]) while (rem >= 1 / v - 1e-6 && glyphs.length < 8) { glyphs.push(NOTE_GLYPH[v]); rem -= 1 / v }
+  return glyphs.length ? glyphs : [NOTE_GLYPH[64]]
+}
+export const DURATION_LADDER: { value: NoteValue; dots: 0 | 1 }[] = ([64,32,16,8,4,2,1] as NoteValue[]).flatMap(value => [{value,dots:0 as const},{value,dots:1 as const}])
+export function ladderStep(d: Duration, dir: number): Duration | null {
+  if (d.tuplet) return null
+  const i = DURATION_LADDER.findIndex(x => x.value === d.value && x.dots === d.dots)
+  if (i < 0) return null
+  const next = DURATION_LADDER[i + Math.sign(dir)]
+  return next ? { value: next.value, dots: next.dots } : null
+}
+
 const VEX_BASE: Record<NoteValue, string> = {
   1: 'w',
   2: 'h',

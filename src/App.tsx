@@ -26,6 +26,8 @@ import {
   tempoTimeline,
   timeTimeline,
   keyTimeline,
+  insertAutoMark,
+  deleteMark,
 } from './model/score'
 import type { NoteElement, Score } from './types/score'
 import type { ClickTarget } from './render/VexRenderer'
@@ -36,16 +38,18 @@ import {
   pitchToMidi,
   midiToFreq,
   keyAlterForStep,
+  respellPitch,
 } from './model/pitch'
 import { playTone, playPartTone } from './audio/preview'
 import { toConcertScore } from './model/concert'
-import { setMeasureRepeat, expandGroups, nextMarkLabel } from './model/score'
+import { setMeasureRepeat, expandGroups } from './model/score'
 import { midiToPitchSpelled, shiftFifths, keyAlterForStep } from './model/pitch'
 import {
   durationToWholeFraction,
   measureCapacityWhole,
   wouldOverflow,
   NOTE_VALUES,
+  ladderStep,
 } from './model/duration'
 import { exportMusicXML, importMusicXML } from './io/musicxml'
 import { exportMIDI } from './io/midi'
@@ -82,6 +86,7 @@ export default function App() {
   const [toast, setToast] = useState<string | null>(null)
   // Zen mode hides all chrome so only the staff shows (more room to read).
   const [zen, setZen] = useState(false)
+  const [swipeEdit, setSwipeEdit] = useState(false)
 
   useEffect(() => {
     if (!toast) return
@@ -325,7 +330,19 @@ export default function App() {
     const written = settings.pitchView === 'concert' ? midi - transpose : midi
     commitElement(makeNote([midiToPitchSpelled(written, effKeyFifths < 0)], input.buildDuration()))
   }
-  function onSemitone(delta:number){const view=makePitch(input.picker.step,input.picker.octave,currentAlter());const key=settings.pitchView==='concert'?shiftFifths(effKeyFifths,score.score.parts[input.cursor.partIndex]?.transpose??0):effKeyFifths;const p=midiToPitchSpelled(pitchToMidi(view)+delta,key<0);const sig=keyAlterForStep(key,p.step);input.patchPicker({step:p.step,octave:p.octave,sharp:p.alter===1,flat:p.alter===-1,natural:p.alter===0&&sig!==0})}
+  function selectSwipeTarget(t: ClickTarget & {partIndex:number;measureIndex:number}) { input.setSelection(null); input.setCursor({partIndex:t.partIndex,measureIndex:t.measureIndex,voiceIndex:t.voiceIndex,elementIndex:t.elementIndex}) }
+  function onSwipePitch(t: ClickTarget & {partIndex:number;measureIndex:number}, steps:number) {
+    selectSwipeTarget(t)
+    const el=score.score.parts[t.partIndex]?.measures[t.measureIndex]?.voices[t.voiceIndex]?.[t.elementIndex]
+    const part=score.score.parts[t.partIndex]
+    if(el?.kind==='note'&&part) playPartTone(part,pitchToMidi(el.pitches[0])+steps+part.transpose)
+    score.mutate(s=>updateElement(s,t.partIndex,t.measureIndex,t.voiceIndex,t.elementIndex,el=>el.kind==='note'?{...el,pitches:el.pitches.map(p=>midiToPitch(pitchToMidi(p)+steps))}:el))
+  }
+  function onSwipeDuration(t: ClickTarget & {partIndex:number;measureIndex:number}, steps:number) {
+    selectSwipeTarget(t)
+    score.mutate(s=>{let next=s;const dir=Math.sign(steps);for(let n=0;n<Math.abs(steps);n++){const el=next.parts[t.partIndex]?.measures[t.measureIndex]?.voices[t.voiceIndex]?.[t.elementIndex];if(!el)break;const d=ladderStep(el.duration,dir);if(!d)break;const voice=next.parts[t.partIndex].measures[t.measureIndex].voices[t.voiceIndex];const time=timeTimeline(next)[t.measureIndex]??next.time;if(voiceUsedWhole(voice)-durationToWholeFraction(el.duration)+durationToWholeFraction(d)>measureCapacityWhole(time)+1e-9)break;next=updateElement(next,t.partIndex,t.measureIndex,t.voiceIndex,t.elementIndex,x=>({...x,duration:d}))}return next})
+  }
+  function onNoteTap(t: ClickTarget & {partIndex:number;measureIndex:number}) { selectSwipeTarget(t); const el=score.score.parts[t.partIndex]?.measures[t.measureIndex]?.voices[t.voiceIndex]?.[t.elementIndex];if(el?.kind==='note')score.mutate(s=>updateElement(s,t.partIndex,t.measureIndex,t.voiceIndex,t.elementIndex,x=>({...x,pitches:x.pitches.map(respellPitch)}))) }
 
   function switchMethod() {
     const next = input.method === 'picker' ? 'keyboard' : 'picker'
@@ -403,6 +420,7 @@ export default function App() {
   )
 
   function toggleSelect() {
+    setSwipeEdit(false)
     input.setMode((m) => (m === 'select' ? 'normal' : 'select'))
   }
   function clearSelection() {
@@ -806,8 +824,10 @@ export default function App() {
           onAppendMany={(n) => score.addMeasures(n)}
           onInsertAfter={insertMeasure}
           onDelete={deleteMeasure}
-          currentMark={score.score.marks?.[input.cursor.measureIndex]} nextLabel={nextMarkLabel(score.score.marks)}
-          onSetMark={(text)=>{const marks={...(score.score.marks??{})};if(text===undefined)delete marks[input.cursor.measureIndex];else marks[input.cursor.measureIndex]=text;score.updateMeta({marks})}}
+          currentMark={score.score.marks?.[input.cursor.measureIndex]}
+          onAutoMark={()=>score.updateMeta({marks:insertAutoMark(score.score.marks,input.cursor.measureIndex)})}
+          onSetCustomMark={(text)=>score.updateMeta({marks:{...(score.score.marks??{}),[input.cursor.measureIndex]:text}})}
+          onDeleteMark={()=>score.updateMeta({marks:deleteMark(score.score.marks,input.cursor.measureIndex)})}
           currentRepeat={cursorMeasure?.repeat} canRepeat1={input.cursor.measureIndex>=1} canRepeat2={input.cursor.measureIndex>=3}
           onSetRepeat={(r)=>{score.mutate(s=>setMeasureRepeat(s,input.cursor.measureIndex,r));if(r)setToast(`${input.cursor.measureIndex+1}小節目を繰り返し記号にしました（元の小節のコピーが入っています）`)}}
         />
@@ -876,7 +896,6 @@ export default function App() {
           onPreview={() => setShowPreview(true)}
           pitchView={settings.pitchView} onSetPitchView={(pitchView)=>update({pitchView})}
           bandAlpha={settings.bandAlpha} onSetBandAlpha={(bandAlpha)=>update({bandAlpha})}
-          focusPart={settings.focusPart} onSetFocusPart={(focusPart)=>update({focusPart})}
         />
       ),
     },
@@ -1001,7 +1020,12 @@ export default function App() {
       <StaffArea
         score={displayScore}
         bandAlpha={settings.bandAlpha}
-        focusPartIndex={settings.focusPart ? input.cursor.partIndex : null}
+        hiddenParts={settings.hiddenParts}
+        overflowWhole={overflowWhole}
+        swipeEdit={swipeEdit}
+        onSwipePitch={onSwipePitch}
+        onSwipeDuration={onSwipeDuration}
+        onNoteTap={onNoteTap}
         zoomY={settings.zoomY}
         zoomX={settings.zoomX}
         layoutMode={settings.layoutMode}
@@ -1045,6 +1069,8 @@ export default function App() {
         }
         onPitch={transposeTargets}
         onValue={changeValueTargets}
+        swipeEdit={swipeEdit}
+        onToggleSwipe={()=>{setSwipeEdit(v=>{const next=!v;if(next)input.setMode('normal');return next})}}
       />
 
       <InputArea
@@ -1056,14 +1082,11 @@ export default function App() {
         onCommitRest={commitRest}
         onCommitMidi={commitMidi}
         onCommitDelete={commitDelete}
-        overflow={previewOverflow}
-        overflowWhole={overflowWhole}
         concert={settings.pitchView === 'concert'}
         onPreviewTone={(midi) => { const part=score.score.parts[input.cursor.partIndex]; if(part) playPartTone(part,midi) }}
         partTranspose={
           score.score.parts[input.cursor.partIndex]?.transpose ?? 0
         }
-        onSemitone={onSemitone}
       />
       </>
       )}
@@ -1094,6 +1117,8 @@ export default function App() {
           onRemove={handleRemovePart}
           onMove={handleMovePart}
           onUpdate={(i, patch) => score.updatePartMeta(i, patch)}
+          hiddenParts={settings.hiddenParts}
+          onTogglePartVisible={(id)=>update({hiddenParts:{...settings.hiddenParts,[id]:!settings.hiddenParts[id]}})}
         />
       )}
       {toast && (
