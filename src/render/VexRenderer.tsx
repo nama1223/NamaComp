@@ -12,6 +12,7 @@ import {
   Tuplet,
   Voice,
 } from 'vexflow'
+import { getActiveFont } from './fonts'
 import { tempoTimeline } from '../model/score'
 import type {
   Clef,
@@ -804,10 +805,15 @@ export function drawMeasure(args: DrawMeasureArgs): ElementHit[] {
   } = args
 
   if (measure?.repeat !== undefined) {
+    // Use the music font's dedicated repeat glyphs (SMuFL repeat1Bar
+    // U+E500 / repeat2Bars U+E501 in Bravura/Leland/Petaluma), not a text '%'.
     ctx.save()
-    ctx.setFont('serif', 26, 'bold')
     ctx.setFillStyle(fg)
-    ctx.fillText(measure.repeat === 1 ? '%' : '%%', stave.getX() + stave.getWidth() / 2 - (measure.repeat === 1 ? 7 : 15), stave.getYForLine(2) + 9)
+    ctx.setFont(getActiveFont(), 40, '')
+    const ch = measure.repeat === 1 ? '' : ''
+    const w = ctx.measureText(ch).width
+    const cx = stave.getX() + stave.getWidth() / 2
+    ctx.fillText(ch, cx - w / 2, stave.getYForLine(2) + 14)
     ctx.restore()
     if (cursor.partIndex === partIndex && cursor.measureIndex === measureIndex) {
       ctx.save()
