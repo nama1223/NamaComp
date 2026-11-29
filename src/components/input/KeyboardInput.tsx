@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { NoteValue, Step } from '../../types/score'
 import type { PickerState } from '../../state/useInputState'
-import { midiToFreq } from '../../model/pitch'
+import { letterName, midiToPitchSpelled, pitchToMidi, type NameLang } from '../../model/pitch'
 
 
 interface KeyboardInputProps {
@@ -15,6 +15,9 @@ interface KeyboardInputProps {
   partTranspose: number
   concert: boolean
   onPreviewTone: (midi: number) => void
+  letterShift: number
+  letterPreferFlat: boolean
+  nameLang: NameLang
 }
 
 const WHITE: { step: Step; semi: number; sol: string }[] = [
@@ -52,12 +55,16 @@ export function KeyboardInput({
   patch,
   onCommitMidi,
   onCommitDelete,
-  partTranspose, concert, onPreviewTone,
+  partTranspose, concert, onPreviewTone, letterShift, letterPreferFlat, nameLang,
 }: KeyboardInputProps) {
   // Octave is shared with the picker so switching input methods keeps your
   // position; transpose is a local "capo" that only shifts what gets committed.
   const octave = picker.octave
   const [transpose, setTranspose] = useState(0)
+  function shiftedLabel(semi: number): string {
+    const pitch = midiToPitchSpelled((octave + 1) * 12 + semi + letterShift, letterPreferFlat)
+    return letterName(pitch.step, pitch.alter, nameLang)
+  }
 
   function tap(semi: number) {
     const written = (octave + 1) * 12 + semi + transpose
@@ -73,7 +80,6 @@ export function KeyboardInput({
 
   return (
     <div className="kbd-input">
-      <div className="kbd-mode-overlay"><div className="kbd-oct">Oct {picker.octave}</div><div>{concert ? '実音モード' : '移調モード'}</div></div>
       <div className="kbd-controls">
         <div className="kbd-lens">
           {LEN_CHOICES.map((v) => (
@@ -137,7 +143,7 @@ export function KeyboardInput({
             onClick={() => tap(w.semi)}
           >
             <span className="wkey-sol">{w.sol}</span>
-            <span className="wkey-name">{w.step}</span>
+            <span className="wkey-name">{shiftedLabel(w.semi)}</span>
           </button>
         ))}
         {BLACK.map((b) => (
@@ -147,10 +153,11 @@ export function KeyboardInput({
             style={{ left: `calc(${b.anchor * WHITE_PCT}% - 5.5%)` }}
             onClick={() => tap(b.semi)}
           >
-            {b.label}
+            {shiftedLabel(b.semi)}
           </button>
         ))}
       </div>
+      <div className="kbd-mode-overlay"><span>Oct</span><span>{picker.octave}</span><span>{concert ? '実音モード' : '移調モード'}</span></div>
     </div>
   )
 }

@@ -1,3 +1,4 @@
+import { letterName, midiToPitchSpelled, pitchToMidi, type NameLang } from '../../model/pitch'
 import type { NoteValue, Step } from '../../types/score'
 import type { PickerState } from '../../state/useInputState'
 import { NOTE_VALUES } from '../../model/duration'
@@ -10,6 +11,9 @@ interface PickerRollInputProps {
   onCommitRest: () => void
   onCommitDelete: () => void
   concert: boolean
+  letterShift: number
+  letterPreferFlat: boolean
+  nameLang: NameLang
 }
 
 const STEPS: Step[] = ['C', 'D', 'E', 'F', 'G', 'A', 'B']
@@ -76,7 +80,7 @@ export function PickerRollInput({
   onCommitNote,
   onCommitRest,
   onCommitDelete,
-  concert,
+  concert, letterShift, letterPreferFlat, nameLang,
 }: PickerRollInputProps) {
   const pitchIndex = Math.max(
     0,
@@ -85,6 +89,12 @@ export function PickerRollInput({
     ),
   )
   const valueIndex = VALUES_DESC.indexOf(picker.value)
+
+  function pitchLetter(p: PitchItem): string {
+    if (letterShift === 0) return letterName(p.step, 0, nameLang)
+    const spelled = midiToPitchSpelled(pitchToMidi({ ...p, alter: 0 }) + letterShift, letterPreferFlat)
+    return letterName(spelled.step, spelled.alter, nameLang)
+  }
 
   function cycleTuplet(dir: number) {
     const i = TUPLETS.indexOf(picker.tuplet)
@@ -107,7 +117,7 @@ export function PickerRollInput({
           render={(p) => (
             <span>
               {SOLFEGE[p.step]}
-              {p.octave}&thinsp;{p.step}
+              {p.octave}&thinsp;{pitchLetter(p)}
             </span>
           )}
         />

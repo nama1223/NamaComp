@@ -37,7 +37,6 @@ import {
   midiToPitch,
   pitchToMidi,
   midiToFreq,
-  keyAlterForStep,
   respellPitch,
 } from './model/pitch'
 import { playTone, playPartTone } from './audio/preview'
@@ -71,17 +70,19 @@ import { ExpressionDrawer } from './components/Drawer/ExpressionDrawer'
 import { ZoomDrawer } from './components/Drawer/ZoomDrawer'
 import { PlaybackDrawer } from './components/Drawer/PlaybackDrawer'
 import { ScoreManager } from './components/ScoreManager'
+import { AutosavePanel } from './components/AutosavePanel'
 import { PrintPreview } from './components/PrintPreview'
 
 export default function App() {
   const { settings, update } = useSettings()
-  const score = useScore()
+  const score = useScore(settings.snapshotIntervalMin)
   const input = useInputState(settings.inputMethod)
   const playback = usePlayback()
   const displayScore = useMemo(() => settings.pitchView === 'concert' ? toConcertScore(score.score) : score.score, [score.score, settings.pitchView])
   const fileInputRef = useRef<HTMLInputElement>(null)
   const midiInputRef = useRef<HTMLInputElement>(null)
   const [showManager, setShowManager] = useState(false)
+  const [showAutosave, setShowAutosave] = useState(false)
   const [showPreview, setShowPreview] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
   // Zen mode hides all chrome so only the staff shows (more room to read).
@@ -129,6 +130,11 @@ export default function App() {
     [score.score, input.cursor.measureIndex],
   )
 
+  const inputConcert = settings.solfegeView === 'concert'
+  const partTranspose = score.score.parts[input.cursor.partIndex]?.transpose ?? 0
+  const letterShift = settings.letterView === settings.solfegeView ? 0 : settings.letterView === 'concert' ? partTranspose : -partTranspose
+  const letterPreferFlat = (settings.letterView === 'concert' ? shiftFifths(effKeyFifths, partTranspose) : effKeyFifths) < 0
+
   // Alteration for the picker's current note: an explicit ♯/♭/♮ wins, otherwise
   // the pitch follows the key signature (so "ファ" in ト長調 enters F♯, and the
   // ♮ button is needed to force a natural).
@@ -137,7 +143,7 @@ export default function App() {
     if (p.natural) return 0
     if (p.sharp) return 1
     if (p.flat) return -1
-    return keyAlterForStep(settings.pitchView === 'concert' ? shiftFifths(effKeyFifths, score.score.parts[input.cursor.partIndex]?.transpose ?? 0) : effKeyFifths, p.step)
+    return keyAlterForStep(inputConcert ? shiftFifths(effKeyFifths, score.score.parts[input.cursor.partIndex]?.transpose ?? 0) : effKeyFifths, p.step)
   }
 
   // Key-aware preview note (supersedes the key-blind one from useInputState).
@@ -151,7 +157,7 @@ export default function App() {
       duration: input.buildDuration(),
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [input.picker, effKeyFifths, input.buildDuration, settings.pitchView, score.score.parts[input.cursor.partIndex]?.transpose],
+    [input.picker, effKeyFifths, input.buildDuration, inputConcert, score.score.parts[input.cursor.partIndex]?.transpose],
   )
 
   // Does dropping the previewed note into the cursor's voice overflow the bar?
@@ -341,7 +347,7 @@ export default function App() {
     const viewPitch = makePitch(input.picker.step, input.picker.octave, currentAlter())
     const part = score.score.parts[input.cursor.partIndex]
     const transpose = part?.transpose ?? 0
-    const pitch = settings.pitchView === 'concert' && part ? midiToPitchSpelled(pitchToMidi(viewPitch) - transpose, effKeyFifths < 0) : viewPitch
+    const pitch = inputConcert && part ? midiToPitchSpelled(pitchToMidi(viewPitch) - transpose, effKeyFifths < 0) : viewPitch
     // Audible feedback at the sounding pitch (matches the keyboard preview).
     const partTranspose =
       score.score.parts[input.cursor.partIndex]?.transpose ?? 0
@@ -354,7 +360,7 @@ export default function App() {
   function commitMidi(midi: number) {
     const part = score.score.parts[input.cursor.partIndex]
     const transpose = part?.transpose ?? 0
-    const written = settings.pitchView === 'concert' ? midi - transpose : midi
+    const written = inputConcert ? midi - transpose : midi
     commitElement(makeNote([midiToPitchSpelled(written, effKeyFifths < 0)], input.buildDuration()))
   }
   function selectSwipeTarget(t: ClickTarget & {partIndex:number;measureIndex:number}) { input.setSelection(null); input.setCursor({partIndex:t.partIndex,measureIndex:t.measureIndex,voiceIndex:t.voiceIndex,elementIndex:t.elementIndex}) }
@@ -942,6 +948,8 @@ export default function App() {
           onSetLayoutMode={(m) => update({ layoutMode: m })}
           onPreview={() => setShowPreview(true)}
           pitchView={settings.pitchView} onSetPitchView={(pitchView)=>update({pitchView})}
+          solfegeView={settings.solfegeView} letterView={settings.letterView} nameLang={settings.nameLang}
+          onNameSettings={(patch)=>update(patch)}
           bandAlpha={settings.bandAlpha} onSetBandAlpha={(bandAlpha)=>update({bandAlpha})}
         />
       ),
@@ -1061,6 +1069,7 @@ export default function App() {
           onImportXML={() => fileInputRef.current?.click()}
           onImportMIDI={() => midiInputRef.current?.click()}
           onOpenManager={() => setShowManager(true)}
+          onOpenAutosave={() => setShowAutosave(true)}
         />
       )}
 
@@ -1123,7 +1132,10 @@ export default function App() {
         onCommitRest={commitRest}
         onCommitMidi={commitMidi}
         onCommitDelete={commitDelete}
-        concert={settings.pitchView === 'concert'}
+        concert={inputConcert}
+        letterShift={letterShift}
+        letterPreferFlat={letterPreferFlat}
+        nameLang={settings.nameLang}
         onPreviewTone={(midi) => { const part=score.score.parts[input.cursor.partIndex]; if(part) playPartTone(part,midi) }}
         partTranspose={
           score.score.parts[input.cursor.partIndex]?.transpose ?? 0
@@ -1151,7 +1163,6 @@ export default function App() {
 
       {showManager && (
         <ScoreManager
-          snapshots={score.snapshots} onSnapshot={score.addSnapshot} onRestore={score.restoreSnapshot} onDeleteSnapshot={score.deleteSnapshot}
           parts={score.score.parts}
           onClose={() => setShowManager(false)}
           onAdd={handleAddPart}
@@ -1174,6 +1185,7 @@ export default function App() {
           }}
         />
       )}
+      {showAutosave && <AutosavePanel snapshots={score.snapshots} onSnapshot={score.addSnapshot} onRestore={score.restoreSnapshot} onDeleteSnapshot={score.deleteSnapshot} intervalMin={settings.snapshotIntervalMin} onSetIntervalMin={(min) => update({ snapshotIntervalMin: min })} onClose={() => setShowAutosave(false)} />}
       {toast && (
         <button
           className="toast"

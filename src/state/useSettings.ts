@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { InputMethod } from '../types/editor'
+import type { NameLang } from '../model/pitch'
 import type { MusicFontName } from '../render/fonts'
 
 export type ThemeName = 'light' | 'dark'
@@ -15,9 +16,13 @@ export interface Settings {
   /** Staff layout: 'wrap' = systems wrap to width; 'scroll' = one long row. */
   layoutMode: 'wrap' | 'scroll'
   pitchView: 'written' | 'concert'
+  solfegeView: 'written' | 'concert'
+  letterView: 'written' | 'concert'
+  nameLang: NameLang
   bandAlpha: number
   hiddenParts: Record<string, boolean>
   partMix: Record<string, { m?: boolean; s?: boolean; v?: number }>
+  snapshotIntervalMin: number
 }
 
 const KEY = 'namacomp_settings_v1'
@@ -30,9 +35,13 @@ const DEFAULTS: Settings = {
   zoomX: 1,
   layoutMode: 'wrap',
   pitchView: 'written',
+  solfegeView: 'written',
+  letterView: 'written',
+  nameLang: 'en',
   bandAlpha: 0.05,
   hiddenParts: {},
   partMix: {},
+  snapshotIntervalMin: 5,
 }
 
 function load(): Settings {

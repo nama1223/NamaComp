@@ -1,3 +1,4 @@
+import type { NameLang } from '../../model/pitch'
 import type { InputMethod } from '../../types/editor'
 import type { PickerState } from '../../state/useInputState'
 import { PickerRollInput } from './PickerRollInput'
@@ -16,6 +17,9 @@ interface InputAreaProps {
   onPreviewTone: (midi: number) => void
   /** Transposition of the cursor's part (for the keyboard preview tone). */
   partTranspose: number
+  letterShift: number
+  letterPreferFlat: boolean
+  nameLang: NameLang
 }
 
 // A slim method toggle sits on the left edge (always visible, costs no extra
@@ -49,6 +53,9 @@ export function InputArea(props: InputAreaProps) {
             onCommitRest={props.onCommitRest}
             onCommitDelete={props.onCommitDelete}
             concert={props.concert}
+            letterShift={props.letterShift}
+            letterPreferFlat={props.letterPreferFlat}
+            nameLang={props.nameLang}
           />
         ) : (
           <KeyboardInput
@@ -58,6 +65,9 @@ export function InputArea(props: InputAreaProps) {
             onCommitDelete={props.onCommitDelete}
             partTranspose={props.partTranspose}
             concert={props.concert}
+            letterShift={props.letterShift}
+            letterPreferFlat={props.letterPreferFlat}
+            nameLang={props.nameLang}
             onPreviewTone={props.onPreviewTone}
           />
         )}

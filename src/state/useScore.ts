@@ -38,7 +38,7 @@ interface History {
   future: Score[]
 }
 
-export function useScore() {
+export function useScore(snapshotIntervalMin: number) {
   const [saveInfo,setSaveInfo]=useState<{at:number|null;error:boolean}>({at:null,error:false})
   const [snapshots,setSnapshots]=useState<{at:number;score:Score}[]>(()=>{try{return JSON.parse(localStorage.getItem(SNAP_KEY)||'[]')}catch{return []}})
   // Single atomic history object so multiple commits in one event handler
@@ -60,7 +60,7 @@ export function useScore() {
   }, [present])
 
   useEffect(()=>{try{localStorage.setItem(SNAP_KEY,JSON.stringify(snapshots))}catch{}},[snapshots])
-  useEffect(()=>{const latest=snapshots[0];if((!latest||Date.now()-latest.at>=300000)&&JSON.stringify(latest?.score)!==JSON.stringify(present))setSnapshots(v=>[{at:Date.now(),score:present},...v].slice(0,12))},[present])
+  useEffect(()=>{const latest=snapshots[0];if((!latest||Date.now()-latest.at>=Math.max(1,snapshotIntervalMin)*60000)&&JSON.stringify(latest?.score)!==JSON.stringify(present))setSnapshots(v=>[{at:Date.now(),score:present},...v].slice(0,12))},[present,snapshotIntervalMin])
   const addSnapshot=useCallback(()=>setSnapshots(v=>[{at:Date.now(),score:present},...v].slice(0,12)),[present])
   const deleteSnapshot=useCallback((i:number)=>setSnapshots(v=>v.filter((_,j)=>j!==i)),[])
 

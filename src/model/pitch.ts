@@ -2,6 +2,19 @@
 
 import type { Pitch, Step } from '../types/score'
 
+export type NameLang = 'en' | 'de'
+
+export function letterName(step: Step, alter: number, lang: NameLang): string {
+  if (lang === 'en') return step + ({ [-2]: 'bb', [-1]: 'b', [0]: '', [1]: '#', [2]: 'x' } as Record<number, string>)[alter]
+  const base = step === 'B' ? 'H' : step
+  if (alter === 0) return base
+  if (alter === 1) return base + 'is'
+  if (alter === 2) return base + 'isis'
+  if (alter === -1) return step === 'E' ? 'Es' : step === 'A' ? 'As' : step === 'B' ? 'B' : base + 'es'
+  if (alter === -2) return base + 'eses'
+  return base
+}
+
 const STEP_SEMITONE: Record<Step, number> = {
   C: 0,
   D: 2,

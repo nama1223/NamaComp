@@ -19,6 +19,7 @@ interface TopBarProps {
   onImportXML: () => void
   onImportMIDI: () => void
   onOpenManager: () => void
+  onOpenAutosave: () => void
   saveLabel:string
 }
 
@@ -41,6 +42,7 @@ export function TopBar({
   onImportXML,
   onImportMIDI,
   onOpenManager,
+  onOpenAutosave,
   saveLabel,
 }: TopBarProps) {
   const [menuOpen, setMenuOpen] = useState(false)
@@ -122,6 +124,7 @@ export function TopBar({
                 >
                   楽譜マネージャー（編成）
                 </button>
+                <button onClick={() => { onOpenAutosave(); closeMenu() }}>自動保存</button>
                 <button className="menu-sub" onClick={() => setMenuView('import')}>
                   <span>読み込み</span>
                   <span className="menu-chevron">▸</span>

@@ -41,7 +41,7 @@ const TOP_PAD = 10
 const STAVE_H = 86 // vertical advance per part inside a system
 const SYSTEM_GAP = 24
 const MEASURE_W = 140
-const FIRST_EXTRA = 64 // extra width for clef/key/time on a system's first measure
+const FIRST_EXTRA = 64
 const RIGHT_MARGIN = 14
 
 const COLOR_NORMAL = '#16181d'
@@ -210,72 +210,8 @@ export function VexRenderer({
     const logicalW = Math.max(320, containerWidth / zoomY)
     const usableW = logicalW - LABEL_W - LEFT_PAD - RIGHT_MARGIN
     const mw = MEASURE_W * hstretch // desired note-area width per measure
+    const firstExtra = FIRST_EXTRA + Math.abs(score.keyFifths) * 11
     const totalMeasures = Math.max(...parts.map((p) => p.measures.length))
-
-    // Each measure's note-area width = max(desired, minimum needed for its note
-    // count) so notes never spill past the barline (dense measures / small 横).
-    const MIN_PER_NOTE = 20
-    const colNoteW: number[] = []
-    for (let mi = 0; mi < totalMeasures; mi++) {
-      let maxTick = 1
-      for (const p of parts) {
-        const m = p.measures[mi]
-        if (!m) continue
-        for (const v of m.voices) if (v.length > maxTick) maxTick = v.length
-      }
-      if (cursor.measureIndex === mi) maxTick += 1 // room for the preview note
-      const minNeeded = 24 + maxTick * MIN_PER_NOTE
-      colNoteW.push(Math.max(mw, minNeeded))
-    }
-
-    // Pack measures into systems. 'scroll' = one long row (horizontal scroll);
-    // 'wrap' = wrap to the width by accumulated measure widths.
-    const systems: number[][] = []
-    if (layoutMode === 'scroll') {
-      const all: number[] = []
-      for (let mi = 0; mi < totalMeasures; mi++) all.push(mi)
-      systems.push(all)
-    } else {
-      let row: number[] = []
-      let rowW = 0
-      for (let mi = 0; mi < totalMeasures; mi++) {
-        const first = row.length === 0
-        const wCol = colNoteW[mi] + (first ? FIRST_EXTRA : 0)
-        if (!first && rowW + wCol > usableW) {
-          systems.push(row)
-          row = [mi]
-          rowW = colNoteW[mi] + FIRST_EXTRA
-        } else {
-          row.push(mi)
-          rowW += wCol
-        }
-      }
-      if (row.length) systems.push(row)
-      if (systems.length === 0) systems.push([])
-    }
-    const systemCount = systems.length
-
-    const rowWidths: number[][] = systems.map((row, si) => {
-      const widths = row.map((mi, idx) => colNoteW[mi] + (idx === 0 ? FIRST_EXTRA : 0))
-      if (layoutMode !== 'scroll' && si < systems.length - 1 && widths.length > 0) {
-        const spare = usableW - widths.reduce((sum, width) => sum + width, 0)
-        if (spare > 0) {
-          const each = spare / widths.length
-          for (let i = 0; i < widths.length; i++) widths[i] += each
-        }
-      }
-      return widths
-    })
-
-    let logicalContentW = logicalW
-    for (const widths of rowWidths) {
-      let w = LABEL_W + LEFT_PAD + RIGHT_MARGIN
-      for (const width of widths) w += width
-      if (w > logicalContentW) logicalContentW = w
-    }
-
-    const systemHeight = parts.length * STAVE_H + SYSTEM_GAP
-    const logicalH = TOP_PAD + systemCount * systemHeight
 
     // Per-part running clef/key/time + "changed here" flags, so mid-piece
     // clef/key/time changes are drawn (and persist) from their measure on.
@@ -330,6 +266,79 @@ export function VexRenderer({
       effTime.push(et)
       timeChange.push(tc)
     }
+
+
+    // Each measure's note-area width includes actual voice contents and inline changes.
+    const colNoteW: number[] = []
+    for (let mi = 0; mi < totalMeasures; mi++) {
+      let contentW = 0
+      let changeOverhead = 0
+      for (let pi = 0; pi < parts.length; pi++) {
+        const m = parts[pi].measures[mi]
+        if (m) for (const voice of m.voices) {
+          const voiceWidth = voice.reduce((sum, element) => sum +
+            (element.kind === 'rest' ? 16 : 20) +
+            (element.kind === 'note' && element.pitches.some((pitch) => pitch.alter !== 0) ? 12 : 0) +
+            element.duration.dots * 6 + (element.duration.tuplet ? 5 : 0), 0)
+          contentW = Math.max(contentW, voiceWidth)
+        }
+        changeOverhead = Math.max(changeOverhead,
+          (clefChange[pi][mi] ? 30 : 0) +
+          (keyChange[pi][mi] ? 8 + Math.abs(effKey[pi][mi]) * 10 : 0) +
+          (timeChange[pi][mi] ? 26 : 0))
+      }
+      const minNeeded = 24 + contentW + changeOverhead + (cursor.measureIndex === mi ? 24 : 0)
+      colNoteW.push(Math.max(mw, minNeeded))
+    }
+
+    // Pack measures into systems. 'scroll' = one long row (horizontal scroll);
+    // 'wrap' = wrap to the width by accumulated measure widths.
+    const systems: number[][] = []
+    if (layoutMode === 'scroll') {
+      const all: number[] = []
+      for (let mi = 0; mi < totalMeasures; mi++) all.push(mi)
+      systems.push(all)
+    } else {
+      let row: number[] = []
+      let rowW = 0
+      for (let mi = 0; mi < totalMeasures; mi++) {
+        const first = row.length === 0
+        const wCol = colNoteW[mi] + (first ? firstExtra : 0)
+        if (!first && rowW + wCol > usableW) {
+          systems.push(row)
+          row = [mi]
+          rowW = colNoteW[mi] + firstExtra
+        } else {
+          row.push(mi)
+          rowW += wCol
+        }
+      }
+      if (row.length) systems.push(row)
+      if (systems.length === 0) systems.push([])
+    }
+    const systemCount = systems.length
+
+    const rowWidths: number[][] = systems.map((row, si) => {
+      const widths = row.map((mi, idx) => colNoteW[mi] + (idx === 0 ? firstExtra : 0))
+      if (layoutMode !== 'scroll' && si < systems.length - 1 && widths.length > 0) {
+        const spare = usableW - widths.reduce((sum, width) => sum + width, 0)
+        if (spare > 0) {
+          const each = spare / widths.length
+          for (let i = 0; i < widths.length; i++) widths[i] += each
+        }
+      }
+      return widths
+    })
+
+    let logicalContentW = logicalW
+    for (const widths of rowWidths) {
+      let w = LABEL_W + LEFT_PAD + RIGHT_MARGIN
+      for (const width of widths) w += width
+      if (w > logicalContentW) logicalContentW = w
+    }
+
+    const systemHeight = parts.length * STAVE_H + SYSTEM_GAP
+    const logicalH = TOP_PAD + systemCount * systemHeight
 
     // Effective tempo per measure (global); drawn where it changes.
     const effTempo = tempoTimeline(score)
@@ -1122,7 +1131,6 @@ export function drawMeasure(args: DrawMeasureArgs): ElementHit[] {
   // Per-voice, per-note hitboxes (real committed notes only).
   const hits: ElementHit[] = []
   const PAD_R = 26
-  const staveRight = stave.getX() + stave.getWidth()
   const startX = stave.getNoteStartX()
   for (const b of built) {
     for (let i = 0; i < b.realCount; i++) {
@@ -1138,7 +1146,7 @@ export function drawMeasure(args: DrawMeasureArgs): ElementHit[] {
       const next = i < b.realCount - 1 ? b.notes[i + 1].getAbsoluteX() : xi + PAD_R
       const left = i === 0 ? startX : (prev + xi) / 2
       const right =
-        i === b.realCount - 1 ? Math.min(next, staveRight) : (xi + next) / 2
+        i === b.realCount - 1 ? next : (xi + next) / 2
       hits.push({
         voiceIndex: b.voiceIndex,
         elementIndex: i,
