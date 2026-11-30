@@ -17,12 +17,9 @@ import {
   updatePart,
 } from '../model/score'
 
-const KEY = 'namacomp_score_v1'
-const SNAP_KEY='namacomp_snapshots_v1'
-
-function load(): Score {
+function load(fileId: string): Score {
   try {
-    const raw = localStorage.getItem(KEY)
+    const raw = localStorage.getItem(`namacomp_file_${fileId}`)
     if (raw) return migrateScore(JSON.parse(raw) as Score)
   } catch {
     /* fall through to a fresh score */
@@ -38,28 +35,39 @@ interface History {
   future: Score[]
 }
 
-export function useScore(snapshotIntervalMin: number) {
+export function useScore(fileId: string, snapshotIntervalMin: number) {
+  const [activeId, setActiveId] = useState(fileId)
   const [saveInfo,setSaveInfo]=useState<{at:number|null;error:boolean}>({at:null,error:false})
-  const [snapshots,setSnapshots]=useState<{at:number;score:Score}[]>(()=>{try{return JSON.parse(localStorage.getItem(SNAP_KEY)||'[]')}catch{return []}})
+  const [snapshots,setSnapshots]=useState<{at:number;score:Score}[]>(()=>{try{return JSON.parse(localStorage.getItem(`namacomp_snaps_${fileId}`)||'[]')}catch{return []}})
   // Single atomic history object so multiple commits in one event handler
   // compose correctly (functional updates run in order).
   const [hist, setHist] = useState<History>(() => ({
     past: [],
-    present: load(),
+    present: load(fileId),
     future: [],
   }))
   const present = hist.present
 
   useEffect(() => {
     try {
-      localStorage.setItem(KEY, JSON.stringify(present))
+      localStorage.setItem(`namacomp_file_${activeId}`, JSON.stringify(present))
       setSaveInfo({at:Date.now(),error:false})
     } catch {
       setSaveInfo((v)=>({...v,error:true}))
     }
-  }, [present])
+  }, [present, activeId])
 
-  useEffect(()=>{try{localStorage.setItem(SNAP_KEY,JSON.stringify(snapshots))}catch{}},[snapshots])
+  useEffect(() => {
+    if (fileId === activeId) return
+    let next: {at:number;score:Score}[] = []
+    try { next = JSON.parse(localStorage.getItem(`namacomp_snaps_${fileId}`) || '[]') } catch { next = [] }
+    setActiveId(fileId)
+    setHist({ past: [], present: load(fileId), future: [] })
+    setSnapshots(next)
+    setSaveInfo({ at: null, error: false })
+  }, [fileId, activeId])
+
+  useEffect(()=>{try{localStorage.setItem(`namacomp_snaps_${activeId}`,JSON.stringify(snapshots))}catch{}},[snapshots, activeId])
   useEffect(()=>{const latest=snapshots[0];if((!latest||Date.now()-latest.at>=Math.max(1,snapshotIntervalMin)*60000)&&JSON.stringify(latest?.score)!==JSON.stringify(present))setSnapshots(v=>[{at:Date.now(),score:present},...v].slice(0,12))},[present,snapshotIntervalMin])
   const addSnapshot=useCallback(()=>setSnapshots(v=>[{at:Date.now(),score:present},...v].slice(0,12)),[present])
   const deleteSnapshot=useCallback((i:number)=>setSnapshots(v=>v.filter((_,j)=>j!==i)),[])

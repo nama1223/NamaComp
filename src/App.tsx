@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Clef, TimeSignature } from './types/score'
 import { useSettings } from './state/useSettings'
 import { useScore } from './state/useScore'
+import { useLibrary } from './state/useLibrary'
 import { useInputState } from './state/useInputState'
 import { usePlayback } from './state/usePlayback'
 import { ensureMusicFont, type MusicFontName } from './render/fonts'
@@ -70,19 +71,22 @@ import { ExpressionDrawer } from './components/Drawer/ExpressionDrawer'
 import { ZoomDrawer } from './components/Drawer/ZoomDrawer'
 import { PlaybackDrawer } from './components/Drawer/PlaybackDrawer'
 import { ScoreManager } from './components/ScoreManager'
+import { FileManager } from './components/FileManager'
 import { AutosavePanel } from './components/AutosavePanel'
 import { PrintPreview } from './components/PrintPreview'
 
 export default function App() {
   const { settings, update } = useSettings()
-  const score = useScore(settings.snapshotIntervalMin)
+  const library = useLibrary()
+  const score = useScore(library.currentId, settings.snapshotIntervalMin)
   const input = useInputState(settings.inputMethod)
   const playback = usePlayback()
   const displayScore = useMemo(() => settings.pitchView === 'concert' ? toConcertScore(score.score) : score.score, [score.score, settings.pitchView])
-  const fileInputRef = useRef<HTMLInputElement>(null)
-  const midiInputRef = useRef<HTMLInputElement>(null)
+  const [showFiles, setShowFiles] = useState(false)
   const [showManager, setShowManager] = useState(false)
   const [showAutosave, setShowAutosave] = useState(false)
+  const currentFileName = library.files.find(f => f.id === library.currentId)?.name ?? score.score.fileName
+  useEffect(() => { if (score.saveInfo.at !== null) library.touch(library.currentId, score.saveInfo.at) }, [score.saveInfo.at, library.currentId])
   const [showPreview, setShowPreview] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
   // Zen mode hides all chrome so only the staff shows (more room to read).
@@ -804,13 +808,15 @@ export default function App() {
       .text()
       .then((text) => {
         const imported = importMusicXML(text)
-        score.setScore(imported)
+        const base = file.name.replace(/\.(xml|musicxml)$/i, '')
+        library.createFile(imported.title || imported.fileName || base, null, imported)
         input.setCursor({
           partIndex: 0,
           measureIndex: 0,
           voiceIndex: 0,
           elementIndex: 0,
         })
+        setToast('新しいファイルとして読み込みました')
       })
       .catch((err: unknown) => {
         const msg = err instanceof Error ? err.message : String(err)
@@ -824,13 +830,14 @@ export default function App() {
       .then((buf) => {
         const imported = importMIDI(new Uint8Array(buf))
         imported.fileName = file.name.replace(/\.midi?$/i, '') || 'imported'
-        score.setScore(imported)
+        library.createFile(imported.fileName, null, imported)
         input.setCursor({
           partIndex: 0,
           measureIndex: 0,
           voiceIndex: 0,
           elementIndex: 0,
         })
+        setToast('新しいファイルとして読み込みました')
       })
       .catch((err: unknown) => {
         const msg = err instanceof Error ? err.message : String(err)
@@ -1018,33 +1025,11 @@ export default function App() {
 
   return (
     <div className="app">
-      <input
-        ref={fileInputRef}
-        type="file"
-        accept=".musicxml,.xml,application/xml"
-        style={{ display: 'none' }}
-        onChange={(e) => {
-          const file = e.target.files?.[0]
-          if (file) importXML(file)
-          e.target.value = ''
-        }}
-      />
-      <input
-        ref={midiInputRef}
-        type="file"
-        accept=".mid,.midi,audio/midi"
-        style={{ display: 'none' }}
-        onChange={(e) => {
-          const file = e.target.files?.[0]
-          if (file) importMidiFile(file)
-          e.target.value = ''
-        }}
-      />
       {!zen && (
         <TopBar
           saveLabel={score.saveInfo.error?'保存失敗':score.saveInfo.at?`保存済み ${new Date(score.saveInfo.at).toLocaleTimeString()}`:'未保存'}
-          fileName={score.score.fileName}
-          onRename={(fileName) => score.updateMeta({ fileName })}
+          fileName={currentFileName}
+          onRename={(fileName) => library.renameFile(library.currentId, fileName)}
           theme={settings.theme}
           onToggleTheme={() =>
             update({ theme: settings.theme === 'light' ? 'dark' : 'light' })
@@ -1052,7 +1037,7 @@ export default function App() {
           musicFont={settings.musicFont}
           onSetFont={(f) => update({ musicFont: f })}
           onNewScore={() => {
-            score.resetScore()
+            library.createFile()
             input.setCursor({
               partIndex: 0,
               measureIndex: 0,
@@ -1060,14 +1045,10 @@ export default function App() {
               elementIndex: 0,
             })
           }}
-          onExportXML={exportXML}
-          onExportMIDI={exportMidi}
-          onExportPDF={exportPdf}
           onExportWav={() => exportAudio('wav')}
           onExportMp3={() => exportAudio('mp3')}
           audioBusy={rendering}
-          onImportXML={() => fileInputRef.current?.click()}
-          onImportMIDI={() => midiInputRef.current?.click()}
+          onOpenFiles={() => setShowFiles(true)}
           onOpenManager={() => setShowManager(true)}
           onOpenAutosave={() => setShowAutosave(true)}
         />
@@ -1185,7 +1166,8 @@ export default function App() {
           }}
         />
       )}
-      {showAutosave && <AutosavePanel snapshots={score.snapshots} onSnapshot={score.addSnapshot} onRestore={score.restoreSnapshot} onDeleteSnapshot={score.deleteSnapshot} intervalMin={settings.snapshotIntervalMin} onSetIntervalMin={(min) => update({ snapshotIntervalMin: min })} onClose={() => setShowAutosave(false)} />}
+      {showFiles && <FileManager library={library} currentId={library.currentId} onOpenFile={(id) => { library.setCurrent(id); input.setCursor({partIndex:0,measureIndex:0,voiceIndex:0,elementIndex:0}) }} onImportXMLFile={importXML} onImportMidiFile={importMidiFile} onExportXML={exportXML} onExportMIDI={exportMidi} onExportPDF={exportPdf} onClose={() => setShowFiles(false)} />}
+      {showAutosave && <AutosavePanel snapshots={score.snapshots} onSnapshot={score.addSnapshot} onRestore={score.restoreSnapshot} onDeleteSnapshot={score.deleteSnapshot} intervalMin={settings.snapshotIntervalMin} onSetIntervalMin={(min) => update({ snapshotIntervalMin: min })} fileName={currentFileName} onClose={() => setShowAutosave(false)} />}
       {toast && (
         <button
           className="toast"

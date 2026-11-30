@@ -6,13 +6,15 @@ interface AutosavePanelProps {
   intervalMin: number
   onSetIntervalMin: (min: number) => void
   onClose: () => void
+  fileName: string
 }
 
-export function AutosavePanel({ snapshots, onSnapshot, onRestore, onDeleteSnapshot, intervalMin, onSetIntervalMin, onClose }: AutosavePanelProps) {
+export function AutosavePanel({ snapshots, onSnapshot, onRestore, onDeleteSnapshot, intervalMin, onSetIntervalMin, onClose, fileName }: AutosavePanelProps) {
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal manager" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="自動保存">
         <div className="modal-head"><span>自動保存</span><button className="modal-close" aria-label="閉じる" onClick={onClose}>✕</button></div>
+        <p className="autosave-file-target">対象ファイル：{fileName}</p>
         <section className="snapshot-section">
           <h3>履歴スナップショット</h3>
           <label className="snapshot-interval">自動保存の間隔 <input type="number" min={1} max={120} step={1} value={intervalMin} onChange={(e) => {

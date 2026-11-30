@@ -35,6 +35,7 @@ export function ScoreManager({
   hiddenParts = {}, onTogglePartVisible,
 }: ScoreManagerProps) {
   const [sel, setSel] = useState(0)
+  const [confirmIdx, setConfirmIdx] = useState<number | null>(null)
   const full = parts.length >= MAX_PARTS
 
   return (
@@ -116,7 +117,7 @@ export function ScoreManager({
                 className="manager-del"
                 aria-label="削除"
                 disabled={parts.length <= 1}
-                onClick={() => onRemove(i)}
+                onClick={() => setConfirmIdx(i)}
               >
                 削除
               </button>
@@ -152,6 +153,7 @@ export function ScoreManager({
         </div>
         {full && <p className="manager-hint">最大 {MAX_PARTS} 段に達しました。</p>}
       </div>
+      {confirmIdx !== null && parts[confirmIdx] && <div className="confirm-backdrop" onClick={() => setConfirmIdx(null)}><div className="confirm-card" role="dialog" aria-label="パートを削除しますか？" onClick={e => e.stopPropagation()}><h2>パートを削除しますか？</h2><strong>{parts[confirmIdx].name}</strong><p>パート{confirmIdx + 1} ・ {CLEFS.find(c => c.value === parts[confirmIdx].clef)?.label ?? parts[confirmIdx].clef} ・ 移調 {parts[confirmIdx].transpose}</p><div className="confirm-actions"><button onClick={() => setConfirmIdx(null)}>キャンセル</button><button className="confirm-danger" onClick={() => { onRemove(confirmIdx); setConfirmIdx(null) }}>削除する</button></div></div></div>}
     </div>
   )
 }
