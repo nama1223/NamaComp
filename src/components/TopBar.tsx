@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { URA_TITLE } from '../assets/uraTitle'
 import type { ThemeName } from '../state/useSettings'
 import type { MusicFontName } from '../render/fonts'
 
@@ -53,6 +54,7 @@ export function TopBar({
 
   return (
     <header className="topbar">
+      <img className="ura-title" src={URA_TITLE} alt="" aria-hidden="true" />
       <button
         className="icon-btn"
         aria-label="メニュー"

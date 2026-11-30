@@ -157,6 +157,7 @@ button {
 
 .topbar {
   position: relative;
+  overflow: hidden;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -177,6 +178,21 @@ button {
 }
 .icon-btn:hover {
   background: var(--panel-2);
+}
+
+.ura-title {
+  position: absolute;
+  left: 46px;
+  top: 50%;
+  transform: translateY(-50%);
+  height: 46px;
+  opacity: 0.32;
+  pointer-events: none;
+  z-index: 0;
+}
+.topbar > :not(.ura-title) {
+  position: relative;
+  z-index: 1;
 }
 
 .topbar-title {
