@@ -45,7 +45,7 @@ const RIGHT_MARGIN = 14
 
 const COLOR_NORMAL = '#16181d'
 const COLOR_DARK_FG = '#e8eaee'
-const COLOR_PREVIEW = '#1d6fe0'
+const COLOR_PREVIEW = 'rgba(29,111,224,0.48)'
 const COLOR_OVERFLOW = '#e23b3b'
 const HILITE = 'rgba(29,111,224,0.10)'
 const HILITE_ERASE = 'rgba(226,59,59,0.12)'

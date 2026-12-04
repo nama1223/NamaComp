@@ -74,6 +74,17 @@ import { FileManager } from './components/FileManager'
 import { AutosavePanel } from './components/AutosavePanel'
 import { PrintPreview } from './components/PrintPreview'
 
+function updateVoice(score: Score, partIndex: number, measureIndex: number, voiceIndex: number, voice: NoteElement[]): Score {
+  const parts = score.parts.map((part, pi) => pi !== partIndex ? part : ({
+    ...part,
+    measures: part.measures.map((measure, mi) => mi !== measureIndex ? measure : ({
+      ...measure,
+      voices: measure.voices.map((current, vi) => vi === voiceIndex ? voice : current),
+    })),
+  }))
+  return { ...score, parts }
+}
+
 export default function App() {
   const { settings, update } = useSettings()
   const library = useLibrary()
@@ -92,6 +103,8 @@ export default function App() {
   const [zen, setZen] = useState(false)
   const [swipeEdit, setSwipeEdit] = useState(false)
   const [swipeInfo, setSwipeInfo] = useState<{ title: string; sub: string } | null>(null)
+  const [pastePending, setPastePending] = useState(false)
+  const [movePartPicker, setMovePartPicker] = useState(false)
   const swipeInfoTimer = useRef<number | null>(null)
 
   function showSwipeInfo(info: { title: string; sub: string }) {
@@ -220,6 +233,16 @@ export default function App() {
     target?: ClickTarget,
   ) {
     const measure = score.score.parts[partIndex]?.measures[measureIndex]
+
+    if (pastePending) {
+      const voiceIndex = target?.voiceIndex ?? Math.min(input.cursor.voiceIndex, (measure?.voices.length ?? 1) - 1)
+      const elementIndex = target?.elementIndex ?? (measure?.voices[voiceIndex]?.length ?? 0)
+      const destination = { partIndex, measureIndex, voiceIndex, elementIndex }
+      input.setCursor(destination)
+      pasteAt(destination.partIndex, destination.voiceIndex, destination.measureIndex, destination.elementIndex)
+      setPastePending(false)
+      return
+    }
 
     // Select mode: tap a note to set/extend the selection; tap empty space to
     // just move the cursor (e.g. to position a paste target) — selection kept.
@@ -544,32 +567,76 @@ export default function App() {
     input.setSelectedIds(new Set()); input.setSelectionRange(null)
   }
   function pasteClipboard() {
+    if (!input.clipboard?.length) return
+    setPastePending(true)
+  }
+  function pasteAt(partIndex: number, voiceIndex: number, measureIndex: number, elementIndex: number) {
     const clip = input.clipboard
-    if (!clip || clip.length === 0) return
-    const cur = input.cursor
-    // Clone again so repeated pastes don't share element ids.
+    if (!clip?.length) return
     const groups = clip.map((g) => cloneElements(g))
-    score.mutate((s) =>
-      insertGroups(
-        s,
-        cur.partIndex,
-        cur.voiceIndex,
-        cur.measureIndex,
-        cur.elementIndex,
-        groups,
-      ),
-    )
+    score.mutate((initial) => {
+      let s = initial
+      for (let k = 0; k < groups.length; k++) {
+        const mi = measureIndex + k
+        while ((s.parts[partIndex]?.measures.length ?? 0) <= mi) s = insertGroups(s, partIndex, voiceIndex, mi, 0, [[]])
+        const existing = s.parts[partIndex]?.measures[mi]?.voices[voiceIndex] ?? []
+        const start = k === 0 ? Math.max(0, Math.min(elementIndex, existing.length)) : 0
+        const count = groups[k].length
+        const next = [...existing]
+        if (count) next.splice(start, Math.min(count, Math.max(0, next.length - start)), ...groups[k])
+        s = updateVoice(s, partIndex, mi, voiceIndex, next)
+      }
+      return s
+    })
     // Land the cursor after the pasted content (end of the last pasted measure).
     const lastIdx = groups.length - 1
     const lastGroup = groups[lastIdx] ?? []
-    input.setCursor((c) => ({
-      ...c,
-      measureIndex: c.measureIndex + lastIdx,
-      elementIndex:
-        lastIdx === 0 ? c.elementIndex + lastGroup.length : lastGroup.length,
-    }))
+    input.setCursor({partIndex,voiceIndex,measureIndex:measureIndex+lastIdx,elementIndex:lastIdx===0?elementIndex+lastGroup.length:lastGroup.length})
+    clearSelection()
   }
   function pasteRepeated(n:number){const clip=input.clipboard;if(!clip?.length)return;const groups=expandGroups(clip,n).map(g=>cloneElements(g));const cur=input.cursor;score.mutate(s=>insertGroups(s,cur.partIndex,cur.voiceIndex,cur.measureIndex,cur.elementIndex,groups));const last=groups.length-1;input.setCursor(c=>({...c,measureIndex:c.measureIndex+last,elementIndex:groups[last]?.length??0}))}
+  function deleteSelection() {
+    const ids = new Set(selected.map(x=>x.element.id))
+    if (!ids.size) return
+    score.mutate(s=>({...s,parts:s.parts.map(p=>({...p,measures:p.measures.map(m=>({...m,voices:m.voices.map(v=>v.filter(e=>!ids.has(e.id)))}))}))}))
+    clearSelection()
+  }
+  function duplicateSelection() {
+    if (!selected.length) return
+    const cells = new Map<string, typeof selected>()
+    selected.forEach(x=>{const key=`${x.partIndex}:${x.measureIndex}:${x.voiceIndex}`;const cell=cells.get(key)??[];cell.push(x);cells.set(key,cell)})
+    score.mutate(initial=>{
+      let next=initial
+      for (const cell of cells.values()) {
+        const first=cell[0], current=next.parts[first.partIndex]?.measures[first.measureIndex]?.voices[first.voiceIndex]
+        if (!current) continue
+        const at=Math.max(...cell.map(x=>x.elementIndex))+1
+        const copies=cloneElements(cell.sort((a,b)=>a.elementIndex-b.elementIndex).map(x=>x.element))
+        const voice=[...current]; voice.splice(at,0,...copies)
+        next=updateVoice(next,first.partIndex,first.measureIndex,first.voiceIndex,voice)
+      }
+      return next
+    })
+  }
+  function moveSelectionToPart(destinationPart: number) {
+    const ids = new Set(selected.map(x=>x.element.id))
+    if (!ids.size || selected.every(x=>x.partIndex===destinationPart)) return
+    score.mutate(s=>{
+      const moving = selected
+      let next: Score = {...s,parts:s.parts.map(p=>({...p,measures:p.measures.map(m=>({...m,voices:m.voices.map(v=>v.filter(e=>!ids.has(e.id)))}))}))}
+      const byCell = new Map<string, typeof moving>()
+      moving.forEach(x=>{const key=`${x.measureIndex}:${x.voiceIndex}`;const list=byCell.get(key)??[];list.push(x);byCell.set(key,list)})
+      for (const items of byCell.values()) {
+        const first=items[0], mi=first.measureIndex, vi=first.voiceIndex
+        const target=next.parts[destinationPart]?.measures[mi]?.voices[vi]
+        if (!target) continue
+        const merged=[...target,...items.map(x=>x.element)]
+        next=updateVoice(next,destinationPart,mi,vi,merged)
+      }
+      return next
+    })
+    clearSelection(); setMovePartPicker(false)
+  }
 
   // ── Expression marks (apply to selection, else cursor note) ───────────────
   function applyToTargets(fn: (el: NoteElement) => NoteElement) {
@@ -837,13 +904,10 @@ export default function App() {
         <SelectionDrawer
           mode={input.mode}
           onToggleSelect={toggleSelect}
-          hasSelection={input.selectedIds.size > 0}
           hasClipboard={!!input.clipboard && input.clipboard.length > 0}
-          onCopy={copySelection}
-          onCut={cutSelection}
+          hasSelection={input.selectedIds.size > 0}
           onPaste={pasteClipboard}
           onPasteRepeated={pasteRepeated}
-          onClearSelection={clearSelection}
         />
       ),
     },
@@ -1007,7 +1071,7 @@ export default function App() {
         dark={settings.theme === 'dark'}
         onZoomY={(z) => update({ zoomY: z })}
         cursor={input.cursor}
-        preview={input.method === 'picker' ? previewNote : null}
+        preview={pastePending ? (input.clipboard?.[0]?.[0] ?? null) : input.method === 'picker' ? previewNote : null}
         previewOverflow={previewOverflow}
         onCellClick={handleCellClick}
         selectMode={input.mode === 'select'}
@@ -1025,7 +1089,23 @@ export default function App() {
         playMeasure={playback.playMeasure}
         fontToken={activeFont}
       >
-        {!zen && floatActions}
+        {!zen && <>
+          {input.selectedIds.size > 0 && <div className="selection-action-bar" aria-label="選択した音の操作">
+            <button onClick={copySelection}>コピー</button>
+            <button onClick={cutSelection}>切り取り</button>
+            <button onClick={duplicateSelection}>複製</button>
+            <button onClick={deleteSelection}>削除</button>
+            <button title="半音下げる" onClick={()=>transposeTargets(-1)}>♭</button><button title="半音上げる" onClick={()=>transposeTargets(1)}>♯</button>
+            <button onClick={()=>setMovePartPicker(v=>!v)}>別パートへ移す</button>
+            {movePartPicker && <select aria-label="移動先パート" value="" onChange={e=>moveSelectionToPart(Number(e.target.value))}>
+              <option value="" disabled>移動先を選ぶ</option>{score.score.parts.map((p,i)=><option key={p.id} value={i} disabled={selected.every(x=>x.partIndex===i)}>{p.name}</option>)}
+            </select>}
+            {input.clipboard?.length ? <button onClick={pasteClipboard}>貼り付け</button> : null}
+            <button onClick={clearSelection}>解除</button>
+          </div>}
+          {pastePending && <div className="paste-hint"><span>貼り付け先を選んでください</span><button onClick={()=>setPastePending(false)}>キャンセル</button></div>}
+          {floatActions}
+        </>}
       </StaffArea>
 
       {!zen && (

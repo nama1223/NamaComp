@@ -108,6 +108,10 @@ button {
   display: flex;
   gap: 4px;
 }
+.selection-action-bar,.paste-hint{display:flex;align-items:center;justify-content:center;gap:5px;flex-wrap:wrap;padding:5px 52px 5px 8px;border-bottom:1px solid var(--border);background:var(--panel);flex:none;z-index:5}
+.selection-action-bar button,.paste-hint button{padding:5px 8px;font-size:12px;white-space:nowrap}
+.selection-action-bar select{max-width:150px;padding:5px;font-size:12px}
+.paste-hint{justify-content:flex-start;color:var(--accent);font-size:13px}
 .fa-btn {
   width: 34px;
   height: 34px;

@@ -217,6 +217,7 @@ export function StaffArea({
         <div className="segmented"><button className={selMethod==='range'?'active':''} onClick={()=>onSelMethod?.('range')}>始点・終点</button><button className={selMethod==='check'?'active':''} onClick={()=>onSelMethod?.('check')}>チェックボックス</button></div>
         {selMethod !== 'check' && <div className="segmented"><button className={selGranularity==='note'?'active':''} onClick={()=>onSelGranularity?.('note')}>音符</button><button className={selGranularity==='measure'?'active':''} onClick={()=>onSelGranularity?.('measure')}>小節</button></div>}
       </div>}
+      {children}
       {swipeInfo && <div className="swipe-loupe"><div className="swipe-loupe-title">{swipeInfo.title}</div><div className="swipe-loupe-sub">{swipeInfo.sub}</div></div>}
       <div
         className="staff-scroll"
@@ -259,7 +260,6 @@ export function StaffArea({
         />
       </div>
 
-      {children}
     </div>
   )
 }
