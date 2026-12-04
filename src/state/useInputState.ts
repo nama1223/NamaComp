@@ -4,7 +4,7 @@ import type {
   Cursor,
   EditMode,
   InputMethod,
-  Selection,
+  SelMethod, SelGranularity, SelectionRange,
 } from '../types/editor'
 import { makeNote, makePitch, makeRest } from '../model/score'
 
@@ -67,7 +67,10 @@ export function useInputState(initialMethod: InputMethod) {
   }, [picker.value, picker.dots, picker.tuplet])
   const [cursor, setCursor] = useState<Cursor>(INITIAL_CURSOR)
   const [mode, setMode] = useState<EditMode>('normal')
-  const [selection, setSelection] = useState<Selection | null>(null)
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set())
+  const [selectionRange, setSelectionRange] = useState<SelectionRange | null>(null)
+  const [selMethod, setSelMethod] = useState<SelMethod>('range')
+  const [selGranularity, setSelGranularity] = useState<SelGranularity>('note')
   // Clipboard keeps source measure boundaries (one array per copied measure).
   const [clipboard, setClipboard] = useState<NoteElement[][] | null>(null)
 
@@ -116,8 +119,14 @@ export function useInputState(initialMethod: InputMethod) {
     setCursor,
     mode,
     setMode,
-    selection,
-    setSelection,
+    selectedIds,
+    setSelectedIds,
+    selectionRange,
+    setSelectionRange,
+    selMethod,
+    setSelMethod,
+    selGranularity,
+    setSelGranularity,
     clipboard,
     setClipboard,
     previewNote,

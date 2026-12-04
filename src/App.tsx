@@ -17,8 +17,6 @@ import {
   setMeasureKey,
   setMeasureTime,
   cloneElements,
-  collectRangeGrouped,
-  deleteRange,
   insertGroups,
   updateElement,
   toggleArticulation,
@@ -32,7 +30,8 @@ import {
 } from './model/score'
 import type { NoteElement, Score } from './types/score'
 import type { ClickTarget } from './render/VexRenderer'
-import { normalizeSelection } from './types/editor'
+import { rangeSelectionIds, selectedElements } from './types/editor'
+import type { SelPos } from './types/editor'
 import type { InstrumentPreset } from './model/instruments'
 import {
   midiToPitch,
@@ -183,11 +182,11 @@ export default function App() {
     const used = voice ? voiceUsedWhole(voice) : 0
     const cap = measureCapacityWhole(time)
     const contentOverflow = Math.max(0, used - cap)
-    const previewExcess = input.mode === 'normal' && !input.selection
+    const previewExcess = input.mode === 'normal' && input.selectedIds.size === 0
       ? Math.max(0, used + durationToWholeFraction(previewNote.duration) - cap) - contentOverflow
       : 0
     return contentOverflow + previewExcess
-  }, [score.score, input.cursor, previewNote, input.mode, input.selection])
+  }, [score.score, input.cursor, previewNote, input.mode, input.selectedIds])
 
   // Keep the cursor inside the current score's bounds. Undo/redo and measure
   // deletion edit the score without touching the cursor, which could otherwise
@@ -226,24 +225,12 @@ export default function App() {
     // just move the cursor (e.g. to position a paste target) — selection kept.
     if (input.mode === 'select') {
       if (target) {
-        input.setSelection((prev) =>
-          prev &&
-          prev.partIndex === partIndex &&
-          prev.voiceIndex === target.voiceIndex
-            ? {
-                ...prev,
-                focus: {
-                  measureIndex,
-                  elementIndex: target.elementIndex,
-                },
-              }
-            : {
-                partIndex,
-                voiceIndex: target.voiceIndex,
-                anchor: { measureIndex, elementIndex: target.elementIndex },
-                focus: { measureIndex, elementIndex: target.elementIndex },
-              },
-        )
+        const pos: SelPos = { partIndex, measureIndex, voiceIndex: target.voiceIndex, elementIndex: target.elementIndex }
+        input.setSelectionRange(prev => {
+          const next = prev ? { ...prev, focus: pos } : { anchor: pos, focus: null }
+          input.setSelectedIds(rangeSelectionIds(score.score, next, input.selGranularity))
+          return next
+        })
         input.setCursor({ partIndex, measureIndex, ...target })
       } else {
         const voiceCount = measure ? measure.voices.length : 1
@@ -292,6 +279,12 @@ export default function App() {
   // Backspace-style: removes the note immediately *before* the caret and steps
   // the caret back (at a measure start, reaches into the previous measure).
   function commitDelete() {
+    if (input.selectedIds.size) {
+      const ids = input.selectedIds
+      score.mutate(s=>({...s,parts:s.parts.map(p=>({...p,measures:p.measures.map(m=>({...m,voices:m.voices.map(v=>v.filter(e=>!ids.has(e.id)))}))}))}))
+      input.setSelectedIds(new Set()); input.setSelectionRange(null)
+      return
+    }
     const cur = input.cursor
     const part = score.score.parts[cur.partIndex]
     if (!part) return
@@ -367,7 +360,7 @@ export default function App() {
     const written = inputConcert ? midi - transpose : midi
     commitElement(makeNote([midiToPitchSpelled(written, effKeyFifths < 0)], input.buildDuration()))
   }
-  function selectSwipeTarget(t: ClickTarget & {partIndex:number;measureIndex:number}) { input.setSelection(null); input.setCursor({partIndex:t.partIndex,measureIndex:t.measureIndex,voiceIndex:t.voiceIndex,elementIndex:t.elementIndex}) }
+  function selectSwipeTarget(t: ClickTarget & {partIndex:number;measureIndex:number}) { input.setSelectedIds(new Set()); input.setSelectionRange(null); input.setCursor({partIndex:t.partIndex,measureIndex:t.measureIndex,voiceIndex:t.voiceIndex,elementIndex:t.elementIndex}) }
   function onSwipePitch(t: ClickTarget & {partIndex:number;measureIndex:number}, steps:number) {
     selectSwipeTarget(t)
     const el=score.score.parts[t.partIndex]?.measures[t.measureIndex]?.voices[t.voiceIndex]?.[t.elementIndex]
@@ -471,17 +464,14 @@ export default function App() {
     )
   }
   // ── Selection + clipboard ─────────────────────────────────────────────────
-  const normSelection = useMemo(
-    () => (input.selection ? normalizeSelection(input.selection) : null),
-    [input.selection],
-  )
+  const selected = useMemo(() => selectedElements(score.score, input.selectedIds), [score.score, input.selectedIds])
 
   function toggleSelect() {
     setSwipeEdit(false)
     input.setMode((m) => (m === 'select' ? 'normal' : 'select'))
   }
   function clearSelection() {
-    input.setSelection(null)
+    input.setSelectedIds(new Set()); input.setSelectionRange(null)
   }
 
   // Resolve a marquee's note hits into a single-part/voice contiguous range
@@ -495,7 +485,7 @@ export default function App() {
     }[],
   ) {
     if (hits.length === 0) {
-      input.setSelection(null)
+      input.setSelectedIds(new Set()); input.setSelectionRange(null)
       return
     }
     const groups = new Map<string, typeof hits>()
@@ -521,12 +511,9 @@ export default function App() {
       if (before(h, min)) min = h
       if (before(max, h)) max = h
     }
-    input.setSelection({
-      partIndex: best[0].partIndex,
-      voiceIndex: best[0].voiceIndex,
-      anchor: { measureIndex: min.measureIndex, elementIndex: min.elementIndex },
-      focus: { measureIndex: max.measureIndex, elementIndex: max.elementIndex },
-    })
+    const anchor: SelPos = {partIndex:best[0].partIndex,voiceIndex:best[0].voiceIndex,measureIndex:min.measureIndex,elementIndex:min.elementIndex}
+    const focus: SelPos = {partIndex:best[0].partIndex,voiceIndex:best[0].voiceIndex,measureIndex:max.measureIndex,elementIndex:max.elementIndex}
+    input.setSelectionRange({anchor,focus}); input.setSelectedIds(rangeSelectionIds(score.score,{anchor,focus},input.selGranularity))
     input.setCursor({
       partIndex: best[0].partIndex,
       measureIndex: max.measureIndex,
@@ -535,52 +522,26 @@ export default function App() {
     })
   }
   function copySelection() {
-    if (!normSelection) return
-    const groups = collectRangeGrouped(
-      score.score,
-      normSelection.partIndex,
-      normSelection.voiceIndex,
-      normSelection.startMeasure,
-      normSelection.startEl,
-      normSelection.endMeasure,
-      normSelection.endEl,
-    )
+    if (!selected.length) return
+    const byMeasure = new Map<number, NoteElement[]>()
+    selected.forEach(x => { const a=byMeasure.get(x.measureIndex)??[]; a.push(x.element); byMeasure.set(x.measureIndex,a) })
+    const lo=Math.min(...selected.map(x=>x.measureIndex)), hi=Math.max(...selected.map(x=>x.measureIndex))
+    const groups=Array.from({length:hi-lo+1},(_,i)=>byMeasure.get(lo+i)??[])
     if (groups.some((g) => g.length > 0)) {
       input.setClipboard(groups.map((g) => cloneElements(g)))
     }
   }
   function cutSelection() {
-    if (!normSelection) return
-    const n = normSelection
-    const groups = collectRangeGrouped(
-      score.score,
-      n.partIndex,
-      n.voiceIndex,
-      n.startMeasure,
-      n.startEl,
-      n.endMeasure,
-      n.endEl,
-    )
+    if (!selected.length) return
+    const byMeasure = new Map<number, NoteElement[]>()
+    selected.forEach(x => { const a=byMeasure.get(x.measureIndex)??[]; a.push(x.element); byMeasure.set(x.measureIndex,a) })
+    const lo=Math.min(...selected.map(x=>x.measureIndex)), hi=Math.max(...selected.map(x=>x.measureIndex))
+    const groups=Array.from({length:hi-lo+1},(_,i)=>byMeasure.get(lo+i)??[])
     if (!groups.some((g) => g.length > 0)) return
     input.setClipboard(groups.map((g) => cloneElements(g)))
-    score.mutate((s) =>
-      deleteRange(
-        s,
-        n.partIndex,
-        n.voiceIndex,
-        n.startMeasure,
-        n.startEl,
-        n.endMeasure,
-        n.endEl,
-      ),
-    )
-    input.setSelection(null)
-    input.setCursor({
-      partIndex: n.partIndex,
-      measureIndex: n.startMeasure,
-      voiceIndex: n.voiceIndex,
-      elementIndex: n.startEl,
-    })
+    const ids=new Set(selected.map(x=>x.element.id))
+    score.mutate(s=>({...s,parts:s.parts.map(p=>({...p,measures:p.measures.map(m=>({...m,voices:m.voices.map(v=>v.filter(e=>!ids.has(e.id)))}))}))}))
+    input.setSelectedIds(new Set()); input.setSelectionRange(null)
   }
   function pasteClipboard() {
     const clip = input.clipboard
@@ -612,19 +573,10 @@ export default function App() {
 
   // ── Expression marks (apply to selection, else cursor note) ───────────────
   function applyToTargets(fn: (el: NoteElement) => NoteElement) {
-    if (normSelection) {
-      const n = normSelection
+    if (selected.length) {
       score.mutate((s) => {
         let next: Score = s
-        for (let mi = n.startMeasure; mi <= n.endMeasure; mi++) {
-          const voice = next.parts[n.partIndex]?.measures[mi]?.voices[n.voiceIndex]
-          if (!voice) continue
-          const from = mi === n.startMeasure ? n.startEl : 0
-          const to = mi === n.endMeasure ? n.endEl : voice.length - 1
-          for (let i = from; i <= to && i < voice.length; i++) {
-            next = updateElement(next, n.partIndex, mi, n.voiceIndex, i, fn)
-          }
-        }
+        for (const x of selected) next = updateElement(next,x.partIndex,x.measureIndex,x.voiceIndex,x.elementIndex,fn)
         return next
       })
       return
@@ -656,11 +608,8 @@ export default function App() {
     let mi: number
     let vi: number
     let ei: number
-    if (normSelection) {
-      pi = normSelection.partIndex
-      vi = normSelection.voiceIndex
-      mi = normSelection.startMeasure
-      ei = normSelection.startEl
+    if (selected.length) {
+      ;({partIndex:pi,voiceIndex:vi,measureIndex:mi,elementIndex:ei}=selected[0])
     } else {
       pi = input.cursor.partIndex
       mi = input.cursor.measureIndex
@@ -683,25 +632,12 @@ export default function App() {
 
   // Slur the selected range (start on first, stop on last).
   function addSlur() {
-    if (!normSelection) return
-    const n = normSelection
+    if (!selected.length) return
     score.mutate((s) => {
-      let next = updateElement(
-        s,
-        n.partIndex,
-        n.startMeasure,
-        n.voiceIndex,
-        n.startEl,
-        (el) => (el.kind === 'note' ? { ...el, slurStart: true } : el),
-      )
-      next = updateElement(
-        next,
-        n.partIndex,
-        n.endMeasure,
-        n.voiceIndex,
-        n.endEl,
-        (el) => (el.kind === 'note' ? { ...el, slurStop: true } : el),
-      )
+      let next = s
+      const first=selected[0], last=selected[selected.length-1]
+      next=updateElement(next,first.partIndex,first.measureIndex,first.voiceIndex,first.elementIndex,el=>el.kind==='note'?{...el,slurStart:true}:el)
+      next=updateElement(next,last.partIndex,last.measureIndex,last.voiceIndex,last.elementIndex,el=>el.kind==='note'?{...el,slurStop:true}:el)
       return next
     })
   }
@@ -901,7 +837,7 @@ export default function App() {
         <SelectionDrawer
           mode={input.mode}
           onToggleSelect={toggleSelect}
-          hasSelection={input.selection !== null}
+          hasSelection={input.selectedIds.size > 0}
           hasClipboard={!!input.clipboard && input.clipboard.length > 0}
           onCopy={copySelection}
           onCut={cutSelection}
@@ -921,7 +857,7 @@ export default function App() {
           onTie={toggleTie}
           onSlur={addSlur}
           onDynamic={setDynamic}
-          hasSelection={input.selection !== null}
+          hasSelection={input.selectedIds.size > 0}
         />
       ),
     },
@@ -1077,7 +1013,15 @@ export default function App() {
         selectMode={input.mode === 'select'}
         onSelectRect={handleSelectRect}
         eraser={input.mode === 'eraser'}
-        selection={normSelection}
+        selectedIds={input.selectedIds}
+        anchorId={input.selectionRange?.focus ? null : score.score.parts[input.selectionRange?.anchor.partIndex ?? -1]?.measures[input.selectionRange?.anchor.measureIndex ?? -1]?.voices[input.selectionRange?.anchor.voiceIndex ?? -1]?.[input.selectionRange?.anchor.elementIndex ?? -1]?.id ?? null}
+        selMethod={input.selMethod} onSelMethod={input.setSelMethod}
+        onSetSelection={(t, value) => {
+          const id = score.score.parts[t.partIndex]?.measures[t.measureIndex]?.voices[t.voiceIndex]?.[t.elementIndex]?.id
+          if (!id) return
+          input.setSelectedIds(prev => { const next = new Set(prev); if (value) next.add(id); else next.delete(id); return next })
+        }}
+        selGranularity={input.selGranularity} onSelGranularity={g=>{input.setSelGranularity(g);if(input.selectionRange)input.setSelectedIds(rangeSelectionIds(score.score,input.selectionRange,g))}}
         playMeasure={playback.playMeasure}
         fontToken={activeFont}
       >

@@ -21,8 +21,7 @@ import type {
   Score,
   TimeSignature,
 } from '../types/score'
-import type { Cursor, NormSelection } from '../types/editor'
-import { inNormSelection } from '../types/editor'
+import type { Cursor } from '../types/editor'
 import { makeRest } from '../model/score'
 import {
   durationToWholeFraction,
@@ -94,6 +93,7 @@ export interface HitBox {
   /** When set, this box targets a specific note/rest within a voice. */
   voiceIndex?: number
   elementIndex?: number
+  checkbox?: boolean
 }
 
 export interface ClickTarget {
@@ -134,7 +134,10 @@ export interface VexRendererProps {
   /** Highlights the cursor cell in red to signal "tap a note to erase". */
   eraser?: boolean
   /** Selected element range (highlighted), or null. */
-  selection?: NormSelection | null
+  selectedIds?: ReadonlySet<string>
+  selMethod?: 'range' | 'check'
+  onSetSelection?: (target: ClickTarget & { partIndex: number; measureIndex: number }, selected: boolean) => void
+  anchorId?: string | null
   /** Measure index currently being played (highlighted green), or null. */
   playMeasure?: number | null
   /** Only used as a redraw trigger when the active music font changes. */
@@ -163,7 +166,10 @@ export function VexRenderer({
   selectMode,
   onSelectRect,
   eraser,
-  selection,
+  selectedIds,
+  selMethod,
+  onSetSelection,
+  anchorId,
   playMeasure,
   fontToken,
   bandAlpha = 0.05,
@@ -182,6 +188,7 @@ export function VexRenderer({
   const marquee = useRef<{ x0: number; y0: number; moved: number } | null>(null)
   const draggedRef = useRef(false)
   const gestureRef = useRef<{target: ClickTarget & {partIndex:number;measureIndex:number};x0:number;y0:number;axis:'v'|'h'|null;appliedPitch:number;appliedDur:number}|null>(null)
+  const checkPaintRef = useRef<{ pointerId: number; value: boolean; touched: Set<string> } | null>(null)
   const hitboxRef = useRef<HitBox[]>([])
   // Logical (pre-zoom) bounds of the cursor's measure cell, captured each draw
   // so we can scroll it into view when the cursor moves.
@@ -463,7 +470,10 @@ export function VexRenderer({
             cursor,
             preview: preview ?? null,
             previewOverflow: !!previewOverflow,
-            selection: selection ?? null,
+            selection: null,
+            selectedIds,
+            selMethod,
+            anchorId,
             fg,
             keyName: keyName(eKey),
             guide: true,
@@ -504,6 +514,10 @@ export function VexRenderer({
               voiceIndex: h.voiceIndex,
               elementIndex: h.elementIndex,
             })
+            if (selMethod === 'check' && h.checkX !== undefined && h.checkY !== undefined) hitboxRef.current.push({
+              x: h.checkX, y: h.checkY, w: 10, h: 10, partIndex: origIndex,
+              measureIndex, voiceIndex: h.voiceIndex, elementIndex: h.elementIndex, checkbox: true,
+            })
           }
         }
         x += w
@@ -520,9 +534,11 @@ export function VexRenderer({
     preview,
     previewOverflow,
     eraser,
-    selection,
+    selectedIds,
+    anchorId,
     playMeasure,
     fontToken,
+    selMethod,
     bandAlpha,
     hiddenParts,
     swipeHi,
@@ -615,25 +631,31 @@ export function VexRenderer({
       gestureRef.current={target:{partIndex:b.partIndex,measureIndex:b.measureIndex,voiceIndex:b.voiceIndex??0,elementIndex:b.elementIndex??0},x0:e.clientX,y0:e.clientY,axis:null,appliedPitch:0,appliedDur:0}
       e.stopPropagation(); try{wrap.setPointerCapture(e.pointerId)}catch{}; return
     }
-    if (!selectMode) return
-    e.stopPropagation() // don't let StaffArea start a pan
-    const r = wrap.getBoundingClientRect()
-    marquee.current = { x0: e.clientX - r.left, y0: e.clientY - r.top, moved: 0 }
-    try {
-      wrap.setPointerCapture(e.pointerId)
-    } catch {
-      /* capture not always available */
+    if (selectMode && selMethod === 'check' && e.isPrimary) {
+      const svg=hostRef.current?.querySelector('svg'); if(!svg)return
+      const rect=svg.getBoundingClientRect(), lx=(e.clientX-rect.left)/zoomY, ly=(e.clientY-rect.top)/zoomY
+      const box=hitboxRef.current.find(b=>b.checkbox&&lx>=b.x&&lx<=b.x+b.w&&ly>=b.y&&ly<=b.y+b.h)
+      if(box){
+        const target={partIndex:box.partIndex,measureIndex:box.measureIndex,voiceIndex:box.voiceIndex??0,elementIndex:box.elementIndex??0}
+        const id=score.parts[target.partIndex]?.measures[target.measureIndex]?.voices[target.voiceIndex]?.[target.elementIndex]?.id
+        const value=id ? !selectedIds?.has(id) : true
+        checkPaintRef.current={pointerId:e.pointerId,value,touched:new Set()}
+        const key=`${target.partIndex}:${target.measureIndex}:${target.voiceIndex}:${target.elementIndex}`
+        checkPaintRef.current.touched.add(key); onSetSelection?.(target,value); draggedRef.current=true; e.stopPropagation()
+      }
+      return
     }
-    const m = marqueeRef.current
-    if (m) {
-      m.style.display = 'block'
-      m.style.left = `${marquee.current.x0}px`
-      m.style.top = `${marquee.current.y0}px`
-      m.style.width = '0px'
-      m.style.height = '0px'
-    }
+    if (selectMode) return // tap based range selection; preserve native scrolling
   }
   function onPointerMove(e: React.PointerEvent<HTMLDivElement>) {
+    const paint=checkPaintRef.current
+    if(paint && paint.pointerId===e.pointerId){
+      const svg=hostRef.current?.querySelector('svg'); if(!svg)return
+      const rect=svg.getBoundingClientRect(), lx=(e.clientX-rect.left)/zoomY, ly=(e.clientY-rect.top)/zoomY
+      const box=hitboxRef.current.find(b=>b.checkbox&&lx>=b.x&&lx<=b.x+b.w&&ly>=b.y&&ly<=b.y+b.h)
+      if(box){const key=`${box.partIndex}:${box.measureIndex}:${box.voiceIndex??0}:${box.elementIndex??0}`;if(!paint.touched.has(key)){paint.touched.add(key);onSetSelection?.({partIndex:box.partIndex,measureIndex:box.measureIndex,voiceIndex:box.voiceIndex??0,elementIndex:box.elementIndex??0},paint.value)}}
+      return
+    }
     const g=gestureRef.current
     if(g){const dx=e.clientX-g.x0,dy=e.clientY-g.y0;if(!g.axis&&Math.max(Math.abs(dx),Math.abs(dy))>=14){g.axis=Math.abs(dy)>=Math.abs(dx)?'v':'h';setSwipeHi({...g.target})}if(g.axis==='v'){const total=Math.trunc(-dy/18),delta=total-g.appliedPitch;if(delta){onSwipePitch?.(g.target,delta);g.appliedPitch=total}}else if(g.axis==='h'){const total=Math.trunc(dx/24),delta=total-g.appliedDur;if(delta){onSwipeDuration?.(g.target,delta);g.appliedDur=total}}return}
     const mq = marquee.current
@@ -652,6 +674,7 @@ export function VexRenderer({
     }
   }
   function onPointerUp(e: React.PointerEvent<HTMLDivElement>) {
+    if(checkPaintRef.current?.pointerId===e.pointerId){checkPaintRef.current=null;return}
     const g=gestureRef.current
     if(g){if(!g.axis)onNoteTap?.(g.target);setSwipeHi(null);onSwipeEnd?.();draggedRef.current=true;gestureRef.current=null;return}
     const mq = marquee.current
@@ -699,7 +722,7 @@ export function VexRenderer({
     <div
       ref={wrapRef}
       className="vex-wrap"
-      style={selectMode || swipeEdit ? { touchAction: 'none' } : undefined}
+      style={swipeEdit ? { touchAction: 'none' } : selectMode && selMethod === 'check' ? { touchAction: 'pan-y' } : undefined}
       onClick={handleClick}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
@@ -723,7 +746,10 @@ export interface DrawMeasureArgs {
   cursor: Cursor
   preview: NoteElement | null
   previewOverflow: boolean
-  selection: NormSelection | null
+  selection: null
+  selectedIds?: ReadonlySet<string>
+  selMethod?: 'range' | 'check'
+  anchorId?: string | null
   /** Foreground colour (light in dark mode) for voice 0 + plain glyphs. */
   fg: string
   /** Effective key signature name (e.g. 'G', 'Bb') for accidental calc. */
@@ -766,6 +792,8 @@ interface ElementHit {
   elementIndex: number
   x: number
   w: number
+  checkX?: number
+  checkY?: number
 }
 
 // Build the tuplet groups for one voice's notes (mutates notes' tick scaling).
@@ -842,7 +870,8 @@ export function drawMeasure(args: DrawMeasureArgs): ElementHit[] {
     cursor,
     preview,
     previewOverflow,
-    selection,
+    selectedIds,
+    anchorId,
     fg,
     keyName: keySigName,
     guide = false,
@@ -871,8 +900,6 @@ export function drawMeasure(args: DrawMeasureArgs): ElementHit[] {
     return []
   }
 
-  const selHere =
-    selection && selection.partIndex === partIndex ? selection : null
   const modelVoices: NoteElement[][] = measure ? measure.voices : [[]]
   const isCursorCell =
     cursor.partIndex === partIndex && cursor.measureIndex === measureIndex
@@ -913,12 +940,14 @@ export function drawMeasure(args: DrawMeasureArgs): ElementHit[] {
     // Existing notes keep their normal colour even when the *next* note would
     // overflow; only the preview note itself goes red (clearer signal).
     const realNotes: StaveNote[] = elements.map((el, i) => {
-      const isSel =
-        selHere != null &&
-        vi === selHere.voiceIndex &&
-        inNormSelection(selHere, measureIndex, i)
+      const isSel = selectedIds?.has(el.id) ?? false
+      const isAnchor = anchorId === el.id
       const isSwipeHi = highlight != null && vi === highlight.voiceIndex && i === highlight.elementIndex
-      const style = isSwipeHi ? { fillStyle: '#2563eb', strokeStyle: '#2563eb' } : isSel ? NOTE_STYLE_SELECT : voiceStyle
+      const style = isAnchor
+        ? { fillStyle: '#f59e0b', strokeStyle: '#b45309' }
+        : isSwipeHi
+          ? { fillStyle: '#2563eb', strokeStyle: '#2563eb' }
+          : isSel ? NOTE_STYLE_SELECT : voiceStyle
       return buildStaveNote(el, clef, style)
     })
 
@@ -1037,6 +1066,17 @@ export function drawMeasure(args: DrawMeasureArgs): ElementHit[] {
   for (const beam of beams) beam.setContext(ctx).draw()
   for (const t of allTuplets) t.setContext(ctx).draw()
 
+  if (args.selMethod === 'check') {
+    for (const b of built) for (let i = 0; i < b.realCount; i++) {
+      const note = b.notes[i], el = measure?.voices[b.voiceIndex]?.[i]
+      if (!note || !el) continue
+      const x = note.getAbsoluteX() + 8, y = note.getYs()[0] - 5, size = 9
+      ctx.save(); ctx.setFillStyle('#fff'); ctx.fillRect(x,y,size,size); ctx.setStrokeStyle('#4b5563'); ctx.setLineWidth(1); ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(x+size,y); ctx.lineTo(x+size,y+size); ctx.lineTo(x,y+size); ctx.lineTo(x,y); ctx.stroke()
+      if (selectedIds?.has(el.id)) { ctx.setStrokeStyle('#7c3aed'); ctx.setLineWidth(2); ctx.beginPath(); ctx.moveTo(x+1,y+5); ctx.lineTo(x+4,y+8); ctx.lineTo(x+9,y+1); ctx.stroke() }
+      ctx.restore()
+    }
+  }
+
   // Ties within a voice: element[i].tieStart connects note i → i+1.
   for (const b of built) {
     for (let i = 0; i < b.realCount - 1; i++) {
@@ -1152,6 +1192,8 @@ export function drawMeasure(args: DrawMeasureArgs): ElementHit[] {
         elementIndex: i,
         x: left,
         w: Math.max(8, right - left),
+        checkX: b.notes[i].getAbsoluteX() + 8,
+        checkY: b.notes[i].getYs()[0] - 5,
       })
     }
   }

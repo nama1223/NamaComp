@@ -9,7 +9,7 @@ import type { NoteElement, Score } from '../types/score'
 import type { Cursor } from '../types/editor'
 import type { MusicFontName } from '../render/fonts'
 import { VexRenderer, type ClickTarget } from '../render/VexRenderer'
-import type { NormSelection } from '../types/editor'
+import type { SelMethod, SelGranularity } from '../types/editor'
 
 interface StaffAreaProps {
   score: Score
@@ -37,7 +37,13 @@ interface StaffAreaProps {
       elementIndex: number
     }[],
   ) => void
-  selection?: NormSelection | null
+  selectedIds?: ReadonlySet<string>
+  anchorId?: string | null
+  selMethod?: SelMethod
+  onSelMethod?: (method: SelMethod) => void
+  onSetSelection?: React.ComponentProps<typeof VexRenderer>['onSetSelection']
+  selGranularity?: SelGranularity
+  onSelGranularity?: (granularity: SelGranularity) => void
   playMeasure?: number | null
   fontToken: MusicFontName
   bandAlpha?: number
@@ -73,7 +79,13 @@ export function StaffArea({
   eraser,
   selectMode,
   onSelectRect,
-  selection,
+  selectedIds,
+  anchorId,
+  selMethod,
+  onSelMethod,
+  onSetSelection,
+  selGranularity,
+  onSelGranularity,
   playMeasure,
   fontToken,
   bandAlpha,
@@ -201,6 +213,10 @@ export function StaffArea({
 
   return (
     <div className="staff-stage">
+      {selectMode && <div className="selection-switchers" aria-label="選択方法">
+        <div className="segmented"><button className={selMethod==='range'?'active':''} onClick={()=>onSelMethod?.('range')}>始点・終点</button><button className={selMethod==='check'?'active':''} onClick={()=>onSelMethod?.('check')}>チェックボックス</button></div>
+        {selMethod !== 'check' && <div className="segmented"><button className={selGranularity==='note'?'active':''} onClick={()=>onSelGranularity?.('note')}>音符</button><button className={selGranularity==='measure'?'active':''} onClick={()=>onSelGranularity?.('measure')}>小節</button></div>}
+      </div>}
       {swipeInfo && <div className="swipe-loupe"><div className="swipe-loupe-title">{swipeInfo.title}</div><div className="swipe-loupe-sub">{swipeInfo.sub}</div></div>}
       <div
         className="staff-scroll"
@@ -226,7 +242,10 @@ export function StaffArea({
           selectMode={selectMode}
           onSelectRect={onSelectRect}
           eraser={eraser}
-          selection={selection}
+          selectedIds={selectedIds}
+          selMethod={selMethod}
+          onSetSelection={onSetSelection}
+          anchorId={anchorId}
           playMeasure={playMeasure}
           fontToken={fontToken}
           bandAlpha={bandAlpha}

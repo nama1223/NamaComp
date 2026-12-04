@@ -290,8 +290,14 @@ button {
   flex: 1;
   min-height: 0;
   background: var(--bg);
-  display: flex; /* [rail] | [scrolling staff] */
+  display: flex;
+  flex-direction: column;
 }
+.selection-switchers{display:flex;justify-content:center;gap:8px;padding:4px 8px;border-bottom:1px solid var(--border);flex:none}
+.segmented{display:flex;gap:0;border:1px solid var(--border);border-radius:8px;overflow:hidden;background:var(--panel)}
+.segmented button{border:0;border-radius:0;padding:4px 9px;font-size:12px;background:transparent;color:var(--fg)}
+.segmented button+button{border-left:1px solid var(--border)}
+.segmented button.active{background:var(--accent);color:#fff}
 .staff-scroll {
   position: relative; /* anchors the marquee/overlays */
   flex: 1;
