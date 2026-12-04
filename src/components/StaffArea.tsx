@@ -27,6 +27,7 @@ interface StaffAreaProps {
     measureIndex: number,
     target?: ClickTarget,
   ) => void
+  onPartClick?: (partIndex: number) => void
   eraser?: boolean
   selectMode?: boolean
   onSelectRect?: (
@@ -76,6 +77,7 @@ export function StaffArea({
   preview,
   previewOverflow,
   onCellClick,
+  onPartClick,
   eraser,
   selectMode,
   onSelectRect,
@@ -240,6 +242,7 @@ export function StaffArea({
           preview={preview}
           previewOverflow={previewOverflow}
           onCellClick={onCellClick}
+          onPartClick={onPartClick}
           selectMode={selectMode}
           onSelectRect={onSelectRect}
           eraser={eraser}

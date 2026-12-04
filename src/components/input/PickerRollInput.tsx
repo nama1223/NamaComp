@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import { letterName, midiToPitchSpelled, pitchToMidi, type NameLang } from '../../model/pitch'
 import type { NoteValue, Step } from '../../types/score'
 import type { PickerState } from '../../state/useInputState'
@@ -14,6 +15,8 @@ interface PickerRollInputProps {
   letterShift: number
   letterPreferFlat: boolean
   nameLang: NameLang
+  partTranspose: number
+  onPreviewTone: (midi: number) => void
 }
 
 const STEPS: Step[] = ['C', 'D', 'E', 'F', 'G', 'A', 'B']
@@ -81,6 +84,7 @@ export function PickerRollInput({
   onCommitRest,
   onCommitDelete,
   concert, letterShift, letterPreferFlat, nameLang,
+  partTranspose, onPreviewTone,
 }: PickerRollInputProps) {
   const pitchIndex = Math.max(
     0,
@@ -89,6 +93,19 @@ export function PickerRollInput({
     ),
   )
   const valueIndex = VALUES_DESC.indexOf(picker.value)
+  const previousPitch = useRef(`${picker.step}:${picker.octave}:${picker.sharp}:${picker.flat}:${picker.natural}`)
+
+  useEffect(() => {
+    const pitchKey = `${picker.step}:${picker.octave}:${picker.sharp}:${picker.flat}:${picker.natural}`
+    if (previousPitch.current === pitchKey) return
+    previousPitch.current = pitchKey
+    const timer = window.setTimeout(() => {
+      const alter = picker.natural ? 0 : picker.sharp ? 1 : picker.flat ? -1 : 0
+      const midi = pitchToMidi({ step: picker.step, octave: picker.octave, alter })
+      onPreviewTone(concert ? midi : midi + partTranspose)
+    }, 180)
+    return () => window.clearTimeout(timer)
+  }, [picker.step, picker.octave, picker.sharp, picker.flat, picker.natural, concert, partTranspose])
 
   function pitchLetter(p: PitchItem): string {
     if (letterShift === 0) return letterName(p.step, 0, nameLang)

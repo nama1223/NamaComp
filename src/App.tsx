@@ -297,6 +297,25 @@ export default function App() {
     })
   }
 
+  function jumpToPart(partIndex: number) {
+    input.setCursor(cursor => ({ ...cursor, partIndex: Math.min(partIndex, score.score.parts.length - 1) }))
+  }
+
+  function clearVoice(partIndex: number, voiceIndex: number) {
+    const part = score.score.parts[partIndex]
+    if (!part) return
+    const count = part.measures.reduce((sum, measure) => sum + (measure.voices[voiceIndex]?.length ?? 0), 0)
+    const label = `${part.name} ${voiceIndex + 1}声部`
+    if (!count || !window.confirm(`${label} の全音符（${count}個）を削除しますか？`)) return
+    score.mutate(s => ({ ...s, parts: s.parts.map((p, pi) => pi !== partIndex ? p : ({ ...p, measures: p.measures.map(m => ({ ...m, voices: m.voices.map((voice, vi) => vi === voiceIndex ? [] : voice) })) })) }))
+  }
+
+  function clearMeasure(measureIndex: number) {
+    const count = score.score.parts.reduce((sum, part) => sum + (part.measures[measureIndex]?.voices.reduce((n, voice) => n + voice.length, 0) ?? 0), 0)
+    if (!count || !window.confirm(`${measureIndex + 1}小節目の全パートの音符（${count}個）を削除しますか？`)) return
+    score.mutate(s => ({ ...s, parts: s.parts.map(part => ({ ...part, measures: part.measures.map((m, mi) => mi !== measureIndex ? m : ({ ...m, voices: m.voices.map(() => []) })) })) }))
+  }
+
   // Delete the note at the cursor (or the last note if the cursor sits at the
   // append position) within the active voice. Used by the 削除 buttons.
   // Backspace-style: removes the note immediately *before* the caret and steps
@@ -908,6 +927,11 @@ export default function App() {
           hasSelection={input.selectedIds.size > 0}
           onPaste={pasteClipboard}
           onPasteRepeated={pasteRepeated}
+          activePart={score.score.parts[input.cursor.partIndex]?.name ?? 'パート'}
+          activeVoiceIndex={input.cursor.voiceIndex}
+          activeMeasureIndex={input.cursor.measureIndex}
+          onClearPart={() => clearVoice(input.cursor.partIndex, input.cursor.voiceIndex)}
+          onClearMeasure={() => clearMeasure(input.cursor.measureIndex)}
         />
       ),
     },
@@ -1072,8 +1096,9 @@ export default function App() {
         onZoomY={(z) => update({ zoomY: z })}
         cursor={input.cursor}
         preview={pastePending ? (input.clipboard?.[0]?.[0] ?? null) : input.method === 'picker' ? previewNote : null}
-        previewOverflow={previewOverflow}
+        previewOverflow={pastePending ? false : previewOverflow}
         onCellClick={handleCellClick}
+        onPartClick={jumpToPart}
         selectMode={input.mode === 'select'}
         onSelectRect={handleSelectRect}
         eraser={input.mode === 'eraser'}

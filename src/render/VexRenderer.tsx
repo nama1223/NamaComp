@@ -94,6 +94,7 @@ export interface HitBox {
   voiceIndex?: number
   elementIndex?: number
   checkbox?: boolean
+  partLabel?: boolean
 }
 
 export interface ClickTarget {
@@ -120,6 +121,7 @@ export interface VexRendererProps {
     measureIndex: number,
     target?: ClickTarget,
   ) => void
+  onPartClick?: (partIndex: number) => void
   /** When true, mouse/touch drag draws a marquee that selects notes. */
   selectMode?: boolean
   /** Called on marquee release with every note hit inside the rectangle. */
@@ -163,6 +165,7 @@ export function VexRenderer({
   preview,
   previewOverflow,
   onCellClick,
+  onPartClick,
   selectMode,
   onSelectRect,
   eraser,
@@ -439,7 +442,9 @@ export function VexRenderer({
             ctx.setFont('Arial', 12, 'bold')
             ctx.setFillStyle(fg)
             ctx.fillText(part.name, LEFT_PAD, y + 26)
+            const partLabelWidth = Math.max(48, ctx.measureText(part.name).width + 8)
             ctx.restore()
+            hitboxRef.current.push({ x: LEFT_PAD - 4, y: y + 8, w: partLabelWidth, h: 24, partIndex: origIndex, measureIndex, partLabel: true })
           }
 
           // Tempo marking above the top staff where the tempo changes.
@@ -595,13 +600,18 @@ export function VexRenderer({
     const ly = (e.clientY - rect.top) / zoomY
     const inside = (b: HitBox) =>
       lx >= b.x && lx <= b.x + b.w && ly >= b.y && ly <= b.y + b.h
+    const labelHit = hitboxRef.current.find((b) => b.partLabel && inside(b))
+    if (labelHit) { onPartClick?.(labelHit.partIndex); return }
     // Prefer a specific note (small band) over the whole-measure cell box.
     // When voices overlap at the same x, prefer the one in the active voice.
     const noteHits = hitboxRef.current.filter(
       (b) => b.elementIndex !== undefined && inside(b),
     )
-    const noteHit =
-      noteHits.find((b) => b.voiceIndex === cursor.voiceIndex) ?? noteHits[0]
+    const nearest = (items: HitBox[]) => items.reduce<HitBox | undefined>((best, b) => {
+      const distance = Math.abs(lx - (b.x + b.w / 2))
+      return !best || distance < Math.abs(lx - (best.x + best.w / 2)) ? b : best
+    }, undefined)
+    const noteHit = nearest(noteHits.filter((b) => b.voiceIndex === cursor.voiceIndex)) ?? nearest(noteHits)
     if (noteHit) {
       onCellClick(noteHit.partIndex, noteHit.measureIndex, {
         voiceIndex: noteHit.voiceIndex ?? 0,
@@ -1171,6 +1181,7 @@ export function drawMeasure(args: DrawMeasureArgs): ElementHit[] {
   // Per-voice, per-note hitboxes (real committed notes only).
   const hits: ElementHit[] = []
   const PAD_R = 26
+  const HIT_SNAP = 12
   const startX = stave.getNoteStartX()
   for (const b of built) {
     for (let i = 0; i < b.realCount; i++) {
@@ -1190,8 +1201,8 @@ export function drawMeasure(args: DrawMeasureArgs): ElementHit[] {
       hits.push({
         voiceIndex: b.voiceIndex,
         elementIndex: i,
-        x: left,
-        w: Math.max(8, right - left),
+        x: left - HIT_SNAP,
+        w: Math.max(8, right - left) + HIT_SNAP * 2,
         checkX: b.notes[i].getAbsoluteX() + 8,
         checkY: b.notes[i].getYs()[0] - 5,
       })

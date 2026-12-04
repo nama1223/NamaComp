@@ -56,6 +56,8 @@ export function InputArea(props: InputAreaProps) {
             letterShift={props.letterShift}
             letterPreferFlat={props.letterPreferFlat}
             nameLang={props.nameLang}
+            partTranspose={props.partTranspose}
+            onPreviewTone={props.onPreviewTone}
           />
         ) : (
           <KeyboardInput
